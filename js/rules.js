@@ -265,6 +265,7 @@ export function upgradeCharacter(c) {
   c.armor ??= { name: '', rating: 0, banes: '' };
   c.helmet ??= { name: '', rating: 0, banes: '' };
   c.items ??= [];
+  c.wish ??= [];
   c.money ??= { or: 0, argent: 0, cuivre: 0 };
   c.spells ??= [];
   c.tricks ??= [];
@@ -373,6 +374,7 @@ export function upgradeGroup(g) {
   g.log ??= [];
   g.carriers ??= [];
   g.accounts ??= [];
+  g.requests ??= [];
   g.carriers.forEach((k) => { k.id ||= uid(); k.items ??= []; k.pulledBy ??= []; k.saddlebags ??= 0; k.items.forEach((it) => { it.id ||= uid(); }); });
   return g;
 }

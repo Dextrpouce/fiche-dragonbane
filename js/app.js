@@ -729,6 +729,7 @@ function viewGroupe(c) {
       <h2>Caisse et comptes</h2>
       ${accountsCard(g)}
     </section>
+    ${requestsCard(g)}
     ${carriers}
     <section class="card span-all">
       <div class="add-row"><button class="btn ghost small" data-act="gAddCarrier">${icon('plus')} Ajouter une monture, un véhicule ou un coffre</button></div>
@@ -1274,6 +1275,7 @@ function viewSac(c) {
       <div class="add-row"><button class="btn ghost small" data-act="editItem" data-i="-1">${icon('bag')} Choisir dans la liste de matériel</button></div>
       <form class="quick-add" data-form="quickItem"><input name="item" placeholder="Ajouter un objet (ex. Corde, Torche…)"><button class="btn small" type="submit">${icon('plus')}</button></form>
     </section>
+    ${wishCard(c)}
     <section class="card">
       <h2>Objets minuscules</h2>
       ${bind('tiny', c.tiny, 'area', 'placeholder="Objets qui ne comptent pas dans l’encombrement (bague, clé, dé…)"')}
@@ -1666,7 +1668,7 @@ function guestEnd() {
 
 // ----- Historique des modifications (à la demande : menu ⋮ ou bouton discret) -----
 const LOG_CATS = {
-  caisse: ['Caisse', '🪙'], comptes: ['Comptes', '🏦'], materiel: ['Matériel', '🎒'], vente: ['Ventes', '🏷️'], notes: ['Notes', '📝'],
+  caisse: ['Caisse', '🪙'], comptes: ['Comptes', '🏦'], materiel: ['Matériel', '🎒'], vente: ['Ventes', '🏷️'], achats: ['Achats', '🛒'], notes: ['Notes', '📝'],
   session: ['Sessions', '📖'], pnj: ['PNJ', '👤'], lieu: ['Lieux', '📍'], piste: ['Pistes', '☑️'], persos: ['Personnages prêtés', '🎭'], autre: ['Autre', '•'],
 };
 const JOURNAL_CATS = ['session', 'pnj', 'lieu', 'piste'];
@@ -2649,6 +2651,253 @@ function freeRoll(expr) {
   if (expr) return go(expr);
   openDialog({ title: 'Lancer des dés', body: `<div class="fields">${F.text('e', 'Expression', '2D6', 'full', 'autofocus placeholder="ex. 2D6+D4"')}</div>`,
     actions: [cancel, { label: 'Lancer', primary: true, onClick: (f) => { setTimeout(() => go(f.e.value || 'D20')); } }] });
+}
+
+// ================= Liste de courses et demandes d'achat =================
+// Chaque personnage tient sa liste de courses (c.wish, onglet Sac). Une ligne peut être envoyée au groupe
+// comme demande d'achat (g.requests) : le groupe vote, achète tout de suite ou commande (avances, délai).
+// L'argent sort toujours de la caisse du groupe. Un achat pour un personnage est rangé dans sa fiche
+// par l'appareil de son joueur (deliverPurchases) ; un achat commun va dans une monture ou un véhicule.
+const parseCost = (t) => { const m = String(t || '').match(/([\d.,]+)\s*(or|argent|cuivre)/i); return m ? Math.round(parseFloat(m[1].replace(',', '.')) * { or: 100, argent: 10, cuivre: 1 }[m[2].toLowerCase()]) : 0; };
+const SHOP_KINDS = [['i', 'Le sac (équipement)'], ['w', 'Les armes'], ['a', 'L’armure portée'], ['h', 'Le casque porté']];
+function shopPicker() {
+  const w = (k) => L.WEAPONS.map((x, i) => [i, x]).filter(([, x]) => x.kind === k && parseCost(x.cost)).map(([i, x]) => [`w:${i}`, `${x.name} — ${x.cost}`]);
+  const a = (slot) => L.ARMORS.map((x, i) => [i, x]).filter(([, x]) => x.slot === slot).map(([i, x]) => [`a:${i}`, `${x.name} — ${x.cost}`]);
+  const g = L.GEAR_CATS.map((cat) => [cat, L.GEAR.map((x, i) => [i, x]).filter(([, x]) => x.cat === cat).map(([i, x]) => [`g:${i}`, `${x.name} — ${fmtMoney(x.cu)}`])]);
+  return libPicker([['Armes de contact', w('contact')], ['Armes à distance', w('distance')], ['Armures', a('armor')], ['Casques', a('helmet')], ...g].filter(([, o]) => o.length), 'Liste de matériel');
+}
+function shopLib(v) {
+  const [t, i] = String(v || '').split(':');
+  if (t === 'w') { const x = L.WEAPONS[i]; return x && { name: x.name, price: parseCost(x.cost), weight: 1, kind: 'w', notes: x.features || '' }; }
+  if (t === 'a') { const x = L.ARMORS[i]; return x && { name: x.name, price: parseCost(x.cost), weight: 1, kind: x.slot === 'helmet' ? 'h' : 'a', notes: x.banes ? `Désavantage : ${x.banes}` : '' }; }
+  if (t === 'g') { const x = L.GEAR[i]; return x && { name: x.name, price: x.cu, weight: x.w, kind: 'i', notes: x.desc || '' }; }
+  return null;
+}
+// Fiche d'une ligne (liste perso ou demande du groupe) : objet, quantité, prix unitaire, où l'acheter
+function shopItemDialog({ it, title, onSave, onDelete, extra = '', saveLabel = 'Enregistrer' }) {
+  openDialog({
+    title,
+    body: `<div class="fields">${it.name ? '' : shopPicker()}
+        ${F.text('name', 'Objet', it.name || '', 'full', it.name ? 'autofocus' : '')}
+        ${F.num('qty', 'Quantité', it.qty || 1)}
+        ${F.num('weight', 'Encombrement (par unité)', it.weight ?? 1)}
+        ${F.select('kind', 'Se range dans', it.kind || 'i', SHOP_KINDS, 'full')}
+      </div>
+      ${coinFields('p_', it.price, 'Prix unitaire')}
+      <div class="fields">${F.text('where', 'Où l’acheter', it.where || '', 'full', 'placeholder="Forgeron de Pont-Blanc, marché…"')}${F.area('notes', 'Notes', it.notes || '')}</div>
+      ${extra}<p class="small muted shop-total"></p>`,
+    actions: [...(onDelete ? [{ label: icon('trash'), cls: 'ghost', onClick: () => onDelete() }, 'spacer'] : []), cancel,
+      { label: saveLabel, primary: true, onClick: (f) => {
+        const name = f.name.value.trim();
+        if (!name) { toast('Choisis un objet ou donne un nom'); return false; }
+        return onSave({ name, qty: Math.max(1, num(f.qty.value)), weight: num(f.weight.value), kind: f.kind.value, price: totalCopper(readCoins(f, 'p_')), where: f.where.value.trim(), notes: f.notes.value.trim() }, f);
+      } }],
+    onOpen: (f) => {
+      const tot = () => { f.querySelector('.shop-total').textContent = `Total : ${fmtMoney(totalCopper(readCoins(f, 'p_')) * Math.max(1, num(f.qty.value)))}`; };
+      f.addEventListener('input', tot);
+      if (f.lib) f.lib.onchange = () => {
+        const x = shopLib(f.lib.value); if (!x) return;
+        f.name.value = x.name; f.weight.value = x.weight; f.notes.value = x.notes; f.kind.value = x.kind;
+        const m = cuToCoins(x.price); f.p_or.value = m.or || ''; f.p_argent.value = m.argent || ''; f.p_cuivre.value = m.cuivre || '';
+        tot();
+      };
+      tot();
+    },
+  });
+}
+
+const reqCost = (r) => (r.status === 'commande' || r.status === 'prete' || (r.status === 'achetee' && r.total) ? +r.total || 0 : (+r.price || 0) * (+r.qty || 1));
+const reqVotes = (r, s) => Object.values(r.votes || {}).filter((v) => v.v === s).map((v) => v.name);
+const reqScore = (r) => reqVotes(r, 1).length - reqVotes(r, -1).length;
+const voterKey = () => cloud.uid() || 'moi';
+const voterName = () => (isMJ() && C()?.stub ? 'MJ' : store.current()?.name || author());
+const REQ_STATE = { demande: ['📨', 'demandé'], commande: ['⏳', 'commandé'], prete: ['✅', 'prêt à récupérer'], refusee: ['✖', 'refusé'], achetee: ['✓', 'acheté'] };
+const reqBadge = (r) => `<span class="tag req-${r.status}">${REQ_STATE[r.status]?.[0] || ''} ${REQ_STATE[r.status]?.[1] || ''}</span>`;
+const reqDest = (r) => ({ w: 'ses armes', a: 'son armure', h: 'son casque' })[r.kind] || 'son sac';
+
+// Onglet Sac : ma liste de courses
+function wishCard(c) {
+  if (ui.guest || ui.mjView || c.stub) return '';
+  const g = G(); const reqs = g.requests || [];
+  const rows = (c.wish || []).map((w, i) => {
+    const r = w.reqId && reqs.find((x) => x.id === w.reqId);
+    const cost = (+w.price || 0) * (+w.qty || 1);
+    const st = r ? `${reqBadge(r)}${r.status === 'demande' ? ` <span class="small muted">👍 ${reqVotes(r, 1).length} · 👎 ${reqVotes(r, -1).length}</span>` : ''}` : w.reqId ? '<span class="tag">retiré du groupe</span>' : '';
+    return `<div class="wish-row">
+      <button class="list-item" data-act="wishEdit" data-i="${i}"><span class="li-main"><div class="li-title">${esc(w.name)}${+w.qty > 1 ? ` <span class="muted">×${w.qty}</span>` : ''} ${st}</div>
+        <div class="li-sub">${[cost ? fmtMoney(cost) : '', w.where, w.notes].filter(Boolean).map(esc).join(' · ')}</div></span></button>
+      ${r ? '' : `<button class="btn small" data-act="wishSend" data-i="${i}" title="Le groupe pourra voter, puis l’acheter avec la caisse">📨 Demander au groupe</button>`}
+    </div>`;
+  }).join('') || '<div class="empty">Rien pour l’instant : note ici ce que tu aimerais t’acheter chez le marchand.</div>';
+  const total = (c.wish || []).reduce((t, w) => t + (+w.price || 0) * (+w.qty || 1), 0);
+  return `<section class="card span-all wish">
+    <h2>🛒 Ma liste de courses</h2>
+    ${rows}
+    ${total ? `<p class="small muted">Total : <b>${fmtMoney(total)}</b> · caisse du groupe : ${fmtMoney(totalCopper(g.money))}</p>` : ''}
+    <div class="add-row"><button class="btn ghost small" data-act="wishEdit" data-i="-1">${icon('plus')} Ajouter à ma liste</button></div>
+    <p class="small muted hint">L’argent sort de la caisse du groupe : envoie une ligne au groupe, il la vote puis l’achète ou la commande (onglet Groupe). L’objet acheté arrive tout seul dans ta fiche.</p>
+  </section>`;
+}
+function wishDialog(i) {
+  const c = C(); const w = c.wish[i];
+  const r = w?.reqId && (G().requests || []).find((x) => x.id === w.reqId);
+  shopItemDialog({
+    it: w || {}, title: w ? w.name : 'Ma liste de courses',
+    extra: r ? `<p class="small">Envoyé au groupe : ${reqBadge(r)}. Tes changements ici ne modifient pas la demande du groupe.</p>` : '',
+    onDelete: w ? () => { c.wish.splice(i, 1); commit(); } : null,
+    onSave: (v) => { if (w) Object.assign(w, v); else c.wish.push({ id: R.uid(), ...v }); commit(); },
+  });
+}
+function wishSend(i) {
+  const c = C(); const w = c.wish[i]; if (!w) return;
+  const req = { id: R.uid(), name: w.name, qty: +w.qty || 1, price: +w.price || 0, weight: +w.weight || 0, kind: w.kind || 'i', where: w.where || '', notes: w.notes || '',
+    forId: c.id, forName: c.name, by: author(), at: Date.now(), status: 'demande', paid: 0, votes: { [voterKey()]: { v: 1, name: voterName() } } };
+  if (!gApply({ t: 'r:add', req }, `Demande envoyée au groupe : ${w.name}`)) return;
+  w.reqId = req.id; commit();
+}
+
+// Onglet Groupe : demandes d'achat, votées et classées
+function requestsCard(g) {
+  const reqs = g.requests || [];
+  const ORDER = { prete: 0, commande: 1, demande: 2, refusee: 3 };
+  const open = reqs.filter((r) => r.status !== 'achetee').sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || reqScore(b) - reqScore(a) || (a.at || 0) - (b.at || 0));
+  const bought = reqs.filter((r) => r.status === 'achetee').sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0)).slice(0, 10);
+  const toPay = open.filter((r) => r.status !== 'refusee').reduce((t, r) => t + Math.max(0, reqCost(r) - (+r.paid || 0)), 0);
+  const me = voterKey();
+  const row = (r) => {
+    const mine = r.votes?.[me]?.v || 0; const ups = reqVotes(r, 1); const downs = reqVotes(r, -1);
+    const cost = reqCost(r); const rest = Math.max(0, cost - (+r.paid || 0));
+    const main = r.status === 'demande' ? `<button class="btn small" data-act="reqBuy" data-id="${r.id}">Acheter</button>`
+      : r.status === 'commande' || r.status === 'prete' ? `<button class="btn small ${r.status === 'prete' ? 'gold' : 'ghost'}" data-act="reqBuy" data-id="${r.id}">Récupérer</button>` : '';
+    return `<div class="req ${r.status}">
+      <div class="req-votes"><button class="vote ${mine > 0 ? 'on' : ''}" data-act="reqVote" data-id="${r.id}" data-v="1" title="${esc(ups.join(', ') || 'Pour')}">👍 ${ups.length}</button><button class="vote down ${mine < 0 ? 'on' : ''}" data-act="reqVote" data-id="${r.id}" data-v="-1" title="${esc(downs.join(', ') || 'Contre')}">👎 ${downs.length}</button></div>
+      <button class="req-main" data-act="reqOpen" data-id="${r.id}">
+        <span class="req-title"><b>${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''}</b> ${reqBadge(r)}</span>
+        <small>${r.forName ? `pour <b>${esc(r.forName)}</b>` : 'pour le groupe'} · ${fmtMoney(cost)}${+r.paid ? ` · versé ${fmtMoney(+r.paid)}, <b>reste ${fmtMoney(rest)}</b>` : ''}${r.where ? ` · ${esc(r.where)}` : ''}${r.eta ? ` · prêt : ${esc(r.eta)}` : ''}</small>
+        <small class="muted">demandé par ${esc(r.by)}${r.notes ? ` · ${esc(r.notes)}` : ''}</small>
+      </button>
+      ${main}
+    </div>`;
+  };
+  return `<section class="card span-all reqs">
+    <h2>🛒 Demandes d’achat</h2>
+    ${open.map(row).join('') || '<p class="empty">Aucune demande. Chaque joueur peut envoyer une ligne de sa liste de courses (onglet Sac), ou ajoute ici un achat pour le groupe.</p>'}
+    ${toPay ? `<p class="small muted">À prévoir : <b>${fmtMoney(toPay)}</b> · caisse : ${fmtMoney(totalCopper(g.money))}${toPay > totalCopper(g.money) ? ' <b class="bad">(pas assez pour tout)</b>' : ''}</p>` : ''}
+    <div class="add-row"><button class="btn ghost small" data-act="reqNew">${icon('plus')} Demande pour le groupe</button></div>
+    ${bought.length ? `<details class="req-done"><summary class="small">Derniers achats (${bought.length})</summary>${bought.map((r) => `<p class="small">✓ ${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''} · ${r.forName ? `pour ${esc(r.forName)}${r.delivered ? '' : ' <span class="muted">(arrivera dans sa fiche à la prochaine ouverture de son appli)</span>'}` : 'groupe'} · ${fmtMoney((+r.spent || 0) + (+r.paid || 0))}${r.boughtAt ? ` · ${fmtDate(r.boughtAt)}` : ''}</p>`).join('')}</details>` : ''}
+  </section>`;
+}
+function reqNewDialog() {
+  shopItemDialog({
+    it: {}, title: 'Demande pour le groupe', saveLabel: 'Envoyer',
+    extra: '<p class="small muted">Matériel commun (tente, chariot, provisions…) : une fois acheté, il est rangé sur une monture ou un véhicule du groupe.</p>',
+    onSave: (v) => gApply({ t: 'r:add', req: { id: R.uid(), ...v, forId: null, forName: '', by: author(), at: Date.now(), status: 'demande', paid: 0, votes: { [voterKey()]: { v: 1, name: voterName() } } } }, `Demande ajoutée : ${v.name}`) && undefined,
+  });
+}
+function reqDialog(r) {
+  const cost = reqCost(r); const rest = Math.max(0, cost - (+r.paid || 0));
+  const ups = reqVotes(r, 1); const downs = reqVotes(r, -1);
+  const again = () => setTimeout(() => { const x = (G().requests || []).find((y) => y.id === r.id); if (x) reqDialog(x); });
+  const act = (label, fn, cls = 'ghost') => ({ label, cls, onClick: () => { setTimeout(fn); } });
+  const del = { label: icon('trash'), cls: 'ghost', onClick: () => {
+    if (+r.paid && !confirm(`${fmtMoney(+r.paid)} ont déjà été versés pour cette commande. Supprimer quand même ? (annulable dans l’historique)`)) return false;
+    gApply({ t: 'r:del', id: r.id });
+  } };
+  const byStatus = {
+    demande: [act('Modifier', () => shopItemDialog({ it: r, title: r.name, onSave: (v) => { gApply({ t: 'r:edit', id: r.id, v }); again(); return false; } })), act('Refuser', () => gApply({ t: 'r:status', id: r.id, status: 'refusee' })), act('⏳ Commander…', () => reqOrderDialog(r))],
+    commande: [act('Modifier', () => reqOrderDialog(r)), act('Avance…', () => reqPayDialog(r)), act('✅ Prêt', () => gApply({ t: 'r:status', id: r.id, status: 'prete' }))],
+    prete: [act('Pas encore prêt', () => gApply({ t: 'r:status', id: r.id, status: 'commande' })), act('Avance…', () => reqPayDialog(r))],
+    refusee: [act('Rouvrir', () => gApply({ t: 'r:status', id: r.id, status: 'demande' }))],
+  }[r.status] || [];
+  const buy = r.status === 'demande' || r.status === 'commande' || r.status === 'prete' ? [{ label: `${icon('check')} ${r.status === 'demande' ? 'Acheter' : 'Récupérer'}`, primary: true, onClick: () => { setTimeout(() => reqBuyDialog(r)); } }] : [closeBtn];
+  openDialog({
+    title: `${r.name}${+r.qty > 1 ? ` ×${r.qty}` : ''}`,
+    body: `<p>${reqBadge(r)} ${r.forName ? `pour <b>${esc(r.forName)}</b> (rangé dans ${reqDest(r)})` : 'pour le <b>groupe</b>'}</p>
+      <p class="small">${r.status === 'commande' || r.status === 'prete' ? 'Prix convenu' : `Prix : ${fmtMoney(+r.price || 0)} pièce · total`} <b>${fmtMoney(cost)}</b>${+r.paid ? ` · avances versées ${fmtMoney(+r.paid)} · <b>reste ${fmtMoney(rest)}</b>` : ''}</p>
+      ${r.where ? `<p class="small">Où : ${esc(r.where)}</p>` : ''}${r.eta ? `<p class="small">Prêt : ${esc(r.eta)}</p>` : ''}${r.notes ? `<p class="small muted">${esc(r.notes)}</p>` : ''}
+      <p class="small">👍 ${ups.length ? esc(ups.join(', ')) : 'personne'} · 👎 ${downs.length ? esc(downs.join(', ')) : 'personne'}</p>
+      <p class="small muted">Demandé par ${esc(r.by)}${r.at ? ` le ${fmtDate(r.at)}` : ''} · caisse : ${fmtMoney(totalCopper(G().money))}</p>`,
+    actions: [del, 'spacer', ...byStatus, ...buy],
+  });
+}
+function reqOrderDialog(r) {
+  const first = r.status === 'demande';
+  openDialog({
+    title: `${first ? 'Commander' : 'Commande'} : ${r.name}`,
+    body: `<p class="small muted">Le marchand doit le fabriquer ou le faire venir : le groupe le récupérera plus tard.</p>
+      ${coinFields('t_', r.total || reqCost(r), 'Prix total convenu')}
+      <div class="fields">${F.text('where', 'Chez qui', r.where || '', 'full', 'placeholder="Hilda la forgeronne…"')}${F.text('eta', 'Prêt quand', r.eta || '', 'full', 'placeholder="Dans 3 jours, à notre retour…"')}</div>
+      ${coinFields('a_', 0, `Avance versée maintenant (prise dans la caisse : ${fmtMoney(totalCopper(G().money))})`)}`,
+    actions: [cancel, { label: first ? '⏳ Commander' : 'Enregistrer', primary: true, onClick: (f) => {
+      const total = totalCopper(readCoins(f, 't_')); const adv = totalCopper(readCoins(f, 'a_'));
+      if (!total) { toast('Indique le prix total'); return false; }
+      if (adv > totalCopper(G().money)) { toast(`La caisse n’a que ${fmtMoney(totalCopper(G().money))}`); return false; }
+      if (!gApply({ t: 'r:order', id: r.id, total, eta: f.eta.value.trim(), where: f.where.value.trim() }, first ? `Commandé : ${r.name}` : 'Commande modifiée')) return false;
+      if (adv) gApply({ t: 'r:pay', id: r.id, amount: adv }, `Avance versée : −${fmtMoney(adv)}`);
+    } }],
+  });
+}
+function reqPayDialog(r) {
+  const rest = Math.max(0, reqCost(r) - (+r.paid || 0));
+  openDialog({
+    title: `Avance : ${r.name}`,
+    body: `${coinFields('a_', 0, `Montant pris dans la caisse (reste à payer ${fmtMoney(rest)})`)}<p class="small muted">La caisse contient ${fmtMoney(totalCopper(G().money))}.</p>`,
+    actions: [cancel, { label: 'Verser', primary: true, onClick: (f) => {
+      const adv = totalCopper(readCoins(f, 'a_'));
+      if (!adv) { toast('Indique un montant'); return false; }
+      return gApply({ t: 'r:pay', id: r.id, amount: adv }, `Avance versée : −${fmtMoney(adv)}`) && undefined;
+    } }],
+  });
+}
+function reqBuyDialog(r) {
+  const g = G(); const cost = Math.max(0, reqCost(r) - (+r.paid || 0));
+  const own = r.forId && store.list().some((x) => x.id === r.forId);
+  const dest = r.forId ? `<p class="small">Sera rangé dans ${reqDest(r)} de <b>${esc(r.forName)}</b>${own ? '' : ', dès que son joueur ouvrira l’appli'}.</p>`
+    : g.carriers.length ? `<div class="fields">${F.select('k', 'Ranger dans', g.carriers[0].id, [...g.carriers.map((k) => [k.id, `${carrierEmoji(k)} ${k.name}`]), ['', '— Nulle part (service, consommé…) —']], 'full')}</div>`
+    : '<p class="small muted">Le groupe n’a ni monture, ni véhicule, ni coffre : l’achat ne sera rangé nulle part.</p>';
+  openDialog({
+    title: `${r.status === 'demande' ? 'Acheter' : 'Récupérer'} : ${r.name}${+r.qty > 1 ? ` ×${r.qty}` : ''}`,
+    body: `<p>Payé par la caisse : <b>${fmtMoney(cost)}</b>${+r.paid ? ` <span class="muted">(avances déjà versées : ${fmtMoney(+r.paid)})</span>` : ''}</p>
+      <p class="small ${cost > totalCopper(g.money) ? 'bad' : 'muted'}">La caisse contient ${fmtMoney(totalCopper(g.money))}.</p>${dest}`,
+    actions: [cancel, { label: `${icon('check')} Payer ${fmtMoney(cost)}`, primary: true, onClick: (f) => {
+      if (!gApply({ t: 'r:buy', id: r.id, k: f.k?.value || '', date: Date.now() }, `${r.name} acheté${cost ? ` : −${fmtMoney(cost)}` : ''}`)) return false;
+      deliverPurchases();
+    } }],
+  });
+}
+// Achats du groupe pour un de mes personnages : rangés dans sa fiche (sur l'appareil de son joueur)
+function deliverPurchases() {
+  const list = (G().requests || []).filter((r) => r.status === 'achetee' && r.forId && !r.delivered);
+  let n = 0;
+  for (const r of list) {
+    const ch = store.list().find((x) => x.id === r.forId); if (!ch) continue;
+    const qty = +r.qty || 1; let where = 'son sac';
+    const slot = r.kind === 'a' ? 'armor' : r.kind === 'h' ? 'helmet' : '';
+    if (r.kind === 'w') {
+      for (let k = 0; k < qty; k++) ch.weapons.push(libWeapon(r.name) || { name: r.name, skill: 'epees', damage: 'D8', bonus: 'FOR', range: '2', durability: '', grip: '1 main', features: r.notes || '', strReq: 0, broken: false });
+      where = 'ses armes';
+    } else if (slot && !ch[slot]?.name) {
+      ch[slot] = libArmor(r.name) || { name: r.name, rating: 0, banes: '' }; where = slot === 'armor' ? 'son armure' : 'son casque';
+    } else ch.items.push({ name: r.name, qty, weight: +r.weight || 0, notes: r.notes || '', worn: false });
+    ch.wish = (ch.wish || []).filter((w) => w.reqId !== r.id);
+    ch.updatedAt = Date.now(); store.save();
+    try { group.apply({ t: 'r:deliver', id: r.id }, ch.name); } catch { /* déjà rangé ailleurs */ }
+    toast(`🛒 ${ch.name} reçoit ${r.name}${qty > 1 ? ` ×${qty}` : ''} (rangé dans ${where})`);
+    n++;
+  }
+  return n;
+}
+// À l'ouverture : des demandes attendent mon avis, ou une commande est prête
+let shopReminded = false;
+function remindShop() {
+  if (shopReminded || !C() || ui.guest || ui.mjView) return;
+  const reqs = G().requests || []; if (!reqs.length) return;
+  shopReminded = true;
+  const me = voterKey();
+  const toVote = reqs.filter((r) => r.status === 'demande' && !r.votes?.[me]).length;
+  const ready = reqs.filter((r) => r.status === 'prete').length;
+  const parts = [toVote && `${toVote} demande${toVote > 1 ? 's' : ''} d’achat attend${toVote > 1 ? 'ent' : ''} ton avis`, ready && `${ready} commande${ready > 1 ? 's' : ''} prête${ready > 1 ? 's' : ''} à récupérer`].filter(Boolean);
+  if (parts.length) toast(`🛒 ${parts.join(' · ')} (onglet Groupe)`);
 }
 
 // ================= Création de personnage =================
@@ -3985,6 +4234,16 @@ const A = {
   earn() { moneyDialog(1); },
   toggleBackpack() { const c = C(); c.backpack = !c.backpack; commit(); },
   editItem(el) { editItem(+el.dataset.i); },
+  wishEdit(el) { wishDialog(+el.dataset.i); },
+  wishSend(el) { wishSend(+el.dataset.i); },
+  reqNew() { reqNewDialog(); },
+  reqOpen(el) { const r = (G().requests || []).find((x) => x.id === el.dataset.id); if (r) reqDialog(r); },
+  reqBuy(el) { const r = (G().requests || []).find((x) => x.id === el.dataset.id); if (r) reqBuyDialog(r); },
+  reqVote(el) {
+    const r = (G().requests || []).find((x) => x.id === el.dataset.id); if (!r) return;
+    const v = +el.dataset.v; const key = voterKey();
+    gApply({ t: 'r:vote', id: r.id, key, v: r.votes?.[key]?.v === v ? 0 : v, name: voterName() });
+  },
 
   // ----- Progrès -----
   endSession() {
@@ -4239,6 +4498,8 @@ store.onStatus((st, info) => {
 // Groupe partagé : un autre joueur a modifié quelque chose
 group.onChange(() => {
   mjSync(); // un MJ vient d'être désigné : envoyer mes fiches sans attendre
+  if (deliverPurchases() && ui.tab === 'sac' && !dlg.open) setTimeout(render);
+  setTimeout(remindShop, 1500);
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
   if (welcomeToMJ()) return;
   presWatch();
@@ -4292,6 +4553,7 @@ function remindMarks() {
 }
 render();
 setTimeout(remindMarks, 800);
+setTimeout(() => { if (deliverPurchases()) render(); remindShop(); }, 2500);
 store.sync();
 
 if ('serviceWorker' in navigator) {

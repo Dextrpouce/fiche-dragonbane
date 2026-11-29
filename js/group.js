@@ -86,7 +86,7 @@ function take(m, x) {
 const fail = (msg) => { throw Object.assign(new Error(msg), { invalid: true }); };
 const qtyTxt = (q) => (n(q) > 1 ? ` ×${q}` : '');
 
-export const EMPTY = () => ({ game: GAME, money: { or: 0, argent: 0, cuivre: 0 }, carriers: [], accounts: [], notes: '', log: [], journal: [], npcs: [], lieux: [], persos: [] });
+export const EMPTY = () => ({ game: GAME, money: { or: 0, argent: 0, cuivre: 0 }, carriers: [], accounts: [], notes: '', log: [], journal: [], npcs: [], lieux: [], persos: [], requests: [] });
 
 // ---------- Comptes : argent du groupe gardé ailleurs, dettes, projets ----------
 // bal (en cuivre) : dépôt = ce qui est gardé ; on nous doit = ce qu'on attend ; on doit = ce qu'on doit ;
@@ -110,6 +110,7 @@ const OP_CAT = {
   itemAdd: 'materiel', itemEdit: 'materiel', itemDel: 'materiel', itemMove: 'materiel', itemTake: 'materiel',
   carrierAdd: 'materiel', carrierEdit: 'materiel', carrierDel: 'materiel', saddle: 'materiel', harness: 'materiel',
   'p:lend': 'persos', 'p:unlend': 'persos',
+  'r:add': 'achats', 'r:edit': 'achats', 'r:status': 'achats', 'r:order': 'achats', 'r:pay': 'achats', 'r:unpay': 'achats', 'r:buy': 'achats', 'r:unbuy': 'achats', 'r:deliver': 'achats', 'r:del': 'achats', 'r:vote': 'achats',
 };
 export function applyOp(s, op) {
   const e = applyOp0(s, op);
@@ -132,6 +133,79 @@ function applyOp0(s, op) {
     const p = (s.persos || []).find((x) => x.id === op.id);
     s.persos = (s.persos || []).filter((x) => x.id !== op.id);
     return { text: p ? `${p.name} n’est plus prêté au groupe` : '', changed: true };
+  }
+  // Demandes d'achat (liste de courses du groupe) : votes, commandes avec avances, achat payé par la caisse
+  if (op.t.startsWith('r:')) {
+    s.requests ||= [];
+    const req = () => s.requests.find((x) => x.id === op.id) || fail('Demande introuvable (supprimée ?)');
+    const what = (r) => `${r.name}${qtyTxt(r.qty)}${r.forName ? ` pour ${r.forName}` : ' (groupe)'}`;
+    switch (op.t) {
+      case 'r:add': {
+        s.requests.push(op.req);
+        if (op.silent) return { text: '', changed: true };
+        const r = op.req; const cost = n(r.price) * (n(r.qty) || 1);
+        return { text: `Demande d’achat : ${what(r)}${cost ? `, ${fmt(cost)}` : ''}`, undo: { t: 'r:del', id: r.id, silent: true } };
+      }
+      case 'r:vote': {
+        const r = req(); r.votes ||= {};
+        if (op.v) r.votes[op.key] = { v: op.v, name: op.name }; else delete r.votes[op.key];
+        return { text: '', changed: true };
+      }
+      case 'r:edit': { const r = req(); Object.assign(r, op.v); return { text: `Demande modifiée : ${what(r)}` }; }
+      case 'r:status': {
+        const r = req(); const before = r.status; r.status = op.status;
+        const label = { refusee: 'Demande refusée', demande: 'Demande rouverte', prete: 'Commande prête', commande: 'Commande en attente' }[op.status] || 'Demande';
+        return { text: `${label} : ${what(r)}`, undo: { t: 'r:status', id: r.id, status: before } };
+      }
+      case 'r:order': {
+        const r = req(); const before = { status: r.status, total: r.total, eta: r.eta, where: r.where };
+        Object.assign(r, { status: 'commande', total: n(op.total), eta: op.eta || '', where: op.where ?? r.where });
+        return { text: `Commande : ${what(r)}, ${fmt(n(r.total))}${r.where ? ` chez ${r.where}` : ''}${r.eta ? ` (prête : ${r.eta})` : ''}`, undo: { t: 'r:edit', id: r.id, v: before } };
+      }
+      case 'r:pay': {
+        const r = req(); const d = Math.round(n(op.amount));
+        if (d <= 0) fail('Indique un montant');
+        take(s.money, d); r.paid = n(r.paid) + d;
+        return { text: `Avance : ${what(r)}`, amount: d, sign: -1, undo: { t: 'r:unpay', id: r.id, amount: d } };
+      }
+      case 'r:unpay': { const r = req(); r.paid = Math.max(0, n(r.paid) - n(op.amount)); add(s.money, toCoins(n(op.amount))); return { text: '' }; }
+      case 'r:buy': {
+        const r = req();
+        if (r.status === 'achetee') fail('Déjà acheté');
+        const cost = Math.max(0, (r.status === 'commande' || r.status === 'prete' ? n(r.total) : n(r.price) * (n(r.qty) || 1)) - n(r.paid));
+        if (cost) take(s.money, cost);
+        let dest = '';
+        if (!r.forId && op.k) {
+          const k = car(op.k); const itemId = uid();
+          k.items.push({ id: itemId, name: r.name, qty: n(r.qty) || 1, weight: n(r.weight), notes: r.notes || '' });
+          r.placed = { k: k.id, id: itemId }; dest = ` → ${k.name}`;
+        }
+        const prev = r.status; r.status = 'achetee'; r.boughtAt = op.date || Date.now(); r.spent = cost; r.prev = prev;
+        // On garde les 30 derniers achats pour l'affichage
+        const done = s.requests.filter((x) => x.status === 'achetee' && (x.delivered || !x.forId)).sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0));
+        if (done.length > 30) { const drop = new Set(done.slice(30).map((x) => x.id)); s.requests = s.requests.filter((x) => !drop.has(x.id)); }
+        return { text: `Achat : ${what(r)}${dest}`, amount: cost, sign: -1, undo: { t: 'r:unbuy', id: r.id } };
+      }
+      case 'r:unbuy': {
+        const r = req();
+        if (r.delivered) fail(`Déjà rangé dans la fiche de ${r.forName} : retire-le de sa fiche à la main`);
+        if (r.placed) { const k = s.carriers.find((x) => x.id === r.placed.k); if (k) k.items = k.items.filter((x) => x.id !== r.placed.id); delete r.placed; }
+        if (n(r.spent)) add(s.money, toCoins(n(r.spent)));
+        r.status = r.prev || 'demande'; delete r.boughtAt; delete r.spent;
+        return { text: '' };
+      }
+      case 'r:deliver': {
+        const r = req(); if (r.delivered) fail('Déjà rangé');
+        r.delivered = true;
+        return { text: `${r.forName} range ${r.name}${qtyTxt(r.qty)} dans sa fiche` };
+      }
+      case 'r:del': {
+        const r = req(); s.requests = s.requests.filter((x) => x.id !== op.id);
+        if (op.silent) return { text: '', changed: true };
+        return { text: `Demande retirée : ${what(r)}`, undo: { t: 'r:add', req: r, silent: true } };
+      }
+      default: fail('Opération inconnue');
+    }
   }
   switch (op.t) {
     case 'money': {
