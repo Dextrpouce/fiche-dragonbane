@@ -2978,7 +2978,7 @@ function giveTo(c, dest, moved) {
 }
 const gearSummary = (g) => (g.kind === 'w' ? [g.data.damage && `dégâts ${g.data.damage}`, g.data.durability && `solidité ${g.data.durability}`, g.data.features].filter(Boolean).join(', ')
   : [`armure ${g.data.rating || 0}`, g.data.banes && `désavantage : ${g.data.banes}`].filter(Boolean).join(', '));
-const gearTag = (it) => (it.gear ? ` <span class="tag gear">${it.gear.kind === 'w' ? '⚔️ arme' : it.gear.kind === 'armor' ? '🛡️ armure' : '🪖 casque'}</span>` : '');
+const gearTag = (it) => (it.gear ? ` <span class="tag gear">${it.gear.kind === 'w' ? '⚔️ arme' : it.gear.kind === 'armor' ? '🛡️ armure' : '🪖 casque'}</span>${it.gear.data?.broken ? ' <span class="tag bad">💥 abîmée</span>' : ''}` : '');
 // Arme ou armure reconnue : caractéristiques gardées, ou trouvées dans la liste du livre par le nom
 function gearOf(it) {
   if (it.gear) return it.gear;
@@ -3477,7 +3477,8 @@ function editWeapon(i) {
     <p class="small muted">FOR inférieure au minimum : désavantage à l’attaque et à la parade ; moins de la moitié : arme inutilisable.</p>`,
     actions: [
       ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); commit(); } }, 'spacer',
-        ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); c.items.push(gearItem('w', w)); commit(); toast(`${w.name || 'Arme'} rangé dans le sac`); } }])] : []),
+        ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); c.items.push(gearItem('w', w)); commit(); toast(`${w.name || 'Arme'} rangé dans le sac`); } }]),
+        ...(w.broken && !c.stub ? [{ label: '🔨 Réparer', cls: 'ghost', onClick: () => { setTimeout(() => repairWeapon(c, w)); } }] : [])] : []),
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         Object.assign(w, { name: f.name.value.trim() || 'Arme', skill: f.skill.value, damage: f.damage.value.trim(), bonus: f.bonus.value, strReq: num(f.strReq.value), grip: f.grip.value, range: f.range.value.trim(), durability: f.durability.value.trim(), features: f.features.value.trim(), broken: f.broken.checked });
@@ -3496,6 +3497,13 @@ function editWeapon(i) {
       };
     },
   });
+}
+
+// Arme abîmée : un jet d'Artisanat (un quart de journée, avec les outils adaptés) la répare
+function repairWeapon(c, w) {
+  const sk = c.skills.find((x) => x.id === 'artisanat'); if (!sk) return;
+  openRoll({ title: `Réparer : ${w.name}`, target: sk.value, attr: sk.attr, skill: sk, note: 'Il faut un quart de journée et les outils adaptés (forge, menuiserie…).',
+    onResult: (r, st) => { if (r.success) { w.broken = false; commit(false); st.msg += ` <b>${esc(w.name)} est réparée.</b>`; } else st.msg += ' Pas encore réparée.'; } });
 }
 
 function editSpell(i, list = 'spells') {
@@ -3549,8 +3557,19 @@ function editSpell(i, list = 'spells') {
 
 // Liste déroulante du matériel transportable (Sac, Groupe)
 function gearPicker() {
-  return libPicker(L.GEAR_CATS.map((cat) => [cat, L.GEAR.map((x, n) => [n, x]).filter(([, x]) => x.cat === cat && x.item)
-    .map(([n, x]) => [n, `${x.name} — ${fmtMoney(x.cu)}${x.w ? ` · enc. ${x.w === 0.25 ? '¼' : x.w}` : ''}`])]).filter(([, o]) => o.length), 'Liste de matériel');
+  const weapons = (kind) => L.WEAPONS.map((x, n) => [n, x]).filter(([, x]) => x.kind === kind && parseCost(x.cost))
+    .map(([n, x]) => [`w:${n}`, `${x.name} — ${x.damage} · ${x.cost}`]);
+  const armors = (slot) => L.ARMORS.map((x, n) => [n, x]).filter(([, x]) => x.slot === slot).map(([n, x]) => [`a:${n}`, `${x.name} — armure ${x.rating} · ${x.cost}`]);
+  return libPicker([...L.GEAR_CATS.map((cat) => [cat, L.GEAR.map((x, n) => [n, x]).filter(([, x]) => x.cat === cat && x.item)
+    .map(([n, x]) => [n, `${x.name} — ${fmtMoney(x.cu)}${x.w ? ` · enc. ${x.w === 0.25 ? '¼' : x.w}` : ''}`])]),
+    ['Armes de contact', weapons('contact')], ['Armes à distance', weapons('distance')], ['Armures', armors('armor')], ['Casques', armors('helmet')]].filter(([, o]) => o.length), 'Liste de matériel');
+}
+// Arme ou armure choisie dans la liste : objet du sac avec ses caractéristiques (gear)
+function libGearPick(v) {
+  const [t, n] = String(v).split(':');
+  if (t === 'w') { const x = L.WEAPONS[n]; return x && { name: x.name, cu: parseCost(x.cost), w: 1, gear: { kind: 'w', data: libWeapon(x.name) } }; }
+  if (t === 'a') { const x = L.ARMORS[n]; return x && { name: x.name, cu: parseCost(x.cost), w: 1, gear: { kind: x.slot, data: libArmor(x.name) } }; }
+  return null;
 }
 // Remplit le formulaire depuis la liste et met à jour le prix d'achat affiché
 // label(total) : texte de la case d'achat pour un prix total donné
@@ -3563,6 +3582,9 @@ function wireGearPicker(f, label) {
     if (f.buy) { f.buy.disabled = !total; if (!total) f.buy.checked = false; }
   };
   f.lib.onchange = () => {
+    f._gear = null;
+    const g = libGearPick(f.lib.value);
+    if (g) { unit = g.cu; f._gear = g.gear; f.name.value = g.name; f.weight.value = g.w; f.notes.value = ''; if (f.worn) f.worn.checked = false; refresh(); return; }
     const x = L.GEAR[f.lib.value];
     if (!x) { unit = 0; refresh(); return; }
     unit = x.cu;
@@ -3587,6 +3609,7 @@ function editItem(i) {
       ${F.num('weight', 'Encombrement (par unité)', it.weight)}
       ${F.area('notes', 'Notes', it.notes)}
       ${F.check('worn', 'Porté sur soi (ne compte pas : armure portée, vêtements…)', it.worn, 'full')}
+      ${it.gear?.kind === 'w' ? F.check('broken', '💥 Abîmée : inutilisable jusqu’à sa réparation (jet d’Artisanat)', !!it.gear.data.broken, 'full') : ''}
       ${C().stub ? '' : F.check('base', '📌 Équipement de base : reste toujours dans mon sac (pas déchargé en sortie de donjon)', !!it.base, 'full')}
       ${i < 0 ? buyCheck() : ''}
       ${i >= 0 && giveTargets(c).length ? F.select('dest', 'Ranger dans le groupe ou donner', '', [['', '— Garder dans mon sac —'], ...giveTargets(c)], 'full') + (+it.qty > 1 ? F.num('destQty', 'Combien', it.qty) : '') : ''}
@@ -3608,6 +3631,8 @@ function editItem(i) {
         }
         Object.assign(it, { name: f.name.value.trim() || 'Objet', qty: Math.max(1, num(f.qty.value)), weight: num(f.weight.value), notes: f.notes.value.trim(), worn: f.worn.checked });
         if (f.base) it.base = f.base.checked;
+        if (i < 0 && f._gear && it.name === f._gear.data.name) it.gear = { kind: f._gear.kind, data: { ...f._gear.data } };
+        if (f.broken && it.gear) it.gear = { ...it.gear, data: { ...it.gear.data, broken: f.broken.checked } };
         if (i < 0) c.items.push(it);
         if (f.dest?.value) {
           const n = clamp(f.destQty ? num(f.destQty.value) : it.qty, 1, it.qty);
@@ -3712,6 +3737,7 @@ function groupAddItemDialog(k) {
       const name = f.name.value.trim();
       if (!name) { toast('Choisis un objet ou donne un nom'); return false; }
       const it = { id: R.uid(), name, qty: Math.max(1, num(f.qty.value)), weight: num(f.weight.value), notes: f.notes.value.trim() };
+      if (f._gear && name === f._gear.data.name) it.gear = { kind: f._gear.kind, data: { ...f._gear.data } };
       const price = f._price();
       if (f.buy.checked && price) return gApply({ t: 'buy', k: k.id, item: it, price }, `${name} acheté : −${fmtMoney(price)}`) && undefined;
       return gApply({ t: 'itemAdd', k: k.id, item: it }, `${name} chargé sur ${k.name}`) && undefined;
