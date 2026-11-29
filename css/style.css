@@ -978,3 +978,4 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 /* Personnages sans fiche */
 .perso-ico { font-size: 30px; line-height: 1; }
 .persos-head h2 { margin-bottom: 4px; }
+.mj-card.mj-paper { border: 1px dashed rgba(120, 90, 40, .45); }

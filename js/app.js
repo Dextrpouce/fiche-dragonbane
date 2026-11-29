@@ -1554,10 +1554,23 @@ function mjCard(ch, player, owner) {
       ${(G().persos || []).some((p) => p.id === ch.id) ? `<button class="btn small ghost" data-act="mjUnlend" data-id="${ch.id}">Ne plus prêter</button>` : `<button class="btn small ghost" data-act="mjLend" data-u="${owner}" data-id="${ch.id}" title="Le joueur est absent : les autres pourront jouer son personnage (mode Jeu)">🎭 Prêter au groupe</button>`}</div>
   </article>`;
 }
+// Personnage sans fiche (tenu sur papier) : pour info, avec ce que le groupe sait de lui
+function mjPersoCard(k) {
+  const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
+  return `<article class="card mj-card mj-paper">
+    <div class="mj-head"><span class="crest">${esc((k.name || '?').charAt(0).toUpperCase())}</span>
+      <span class="mj-name"><b>${esc(k.name)}</b><small>${esc([k.role, k.player ? `joueur : ${k.player}` : ''].filter(Boolean).join(' · '))}</small></span></div>
+    <p class="small"><span class="tag">📄 Fiche papier</span> <span class="muted">pas de fiche dans l’appli : PV, états et compétences sont chez son joueur</span></p>
+    ${k.notes ? `<p class="small mj-line">${esc(k.notes)}</p>` : ''}
+    <p class="small mj-line"><b>Matériel</b> <span class="${load > cap ? 'bad' : 'muted'}">(${+load.toFixed(2)}/${cap})</span> ${k.items.map((it) => `${esc(it.name)}${+it.qty > 1 ? ` ×${it.qty}` : ''}`).join(' · ') || '<span class="muted">rien</span>'}</p>
+    <div class="add-row"><button class="btn small ghost" data-act="gEditCarrier" data-k="${k.id}">${icon('edit')} Modifier</button></div>
+  </article>`;
+}
 function viewMJ() {
   if (!isMJ()) return '<section class="card"><h2>Meneur de jeu</h2><p>Réservé au MJ du groupe.</p></section>';
   const sh = group.shared; const members = sh.members || {};
-  const cards = Object.entries(members).flatMap(([owner, name]) => (mjData[owner] || []).map((ch) => mjCard(mjMerged(ch), name, owner))).join('');
+  const cards = Object.entries(members).flatMap(([owner, name]) => (mjData[owner] || []).map((ch) => mjCard(mjMerged(ch), name, owner))).join('')
+    + G().carriers.filter(isPerso).map(mjPersoCard).join('');
   const waiting = Object.entries(members).filter(([owner]) => owner !== cloud.uid() && !(mjData[owner] || []).length).map(([, name]) => name);
   return `<div class="grid mj">
     <section class="card span-all">
