@@ -2659,10 +2659,29 @@ function creationDialog() {
     body: `<div class="create-choice">
         <button type="button" class="create-opt" data-cc="wizard"><b>🧙 Assistant pas à pas</b><small>Un nouveau personnage selon les règles : peuple, profession, âge, nom, attributs (4D6), compétences, équipement de départ, sorts, faiblesse, souvenir et apparence. Choisis ou laisse les dés décider.</small></button>
         <button type="button" class="create-opt" data-cc="sheet"><b>📄 Recopier une fiche existante</b><small>Ton personnage existe déjà sur papier : saisis directement ses attributs, ses compétences, ses capacités et ses PV, sans tirage ni contrainte.</small></button>
+        <button type="button" class="create-opt" data-cc="file"><b>📥 Importer un personnage</b><small>Tu as un fichier de personnage (.json) exporté depuis cette appli, sur un autre appareil ou envoyé par un ami : il est ajouté tel quel, avec son équipement, ses sorts et ses notes.</small></button>
       </div>`,
     actions: [cancel],
-    onOpen: (f) => f.querySelectorAll('[data-cc]').forEach((b) => { b.onclick = () => (b.dataset.cc === 'wizard' ? creationWizard() : existingSheetDialog()); }),
+    onOpen: (f) => f.querySelectorAll('[data-cc]').forEach((b) => { b.onclick = () => (b.dataset.cc === 'wizard' ? creationWizard() : b.dataset.cc === 'file' ? importCharacter() : existingSheetDialog()); }),
   });
+}
+
+// Importe un personnage depuis un fichier exporté (rangé dans le groupe choisi depuis la bannière, s'il y en a un)
+function importCharacter() {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    let n = 0;
+    try { n = store.importAll(await inp.files[0].text()); } catch { toast('Fichier illisible : choisis un fichier exporté depuis la fiche (.json)'); return; }
+    if (!n) { toast('Aucun personnage dans ce fichier'); return; }
+    const c = store.current();
+    if (ui.newInGroup && c) { c.groupId = ui.newInGroup; store.save(); group.switchTo(c.groupId); }
+    ui.newInGroup = null; setMjActive(false);
+    ui.mode = 'normal'; ui.tab = 'fiche';
+    dlg.close(); render(); window.scrollTo(0, 0);
+    toast(n > 1 ? `${n} personnages importés` : `${c?.name || 'Personnage'} importé`);
+  };
+  inp.click();
 }
 
 // Enregistre le personnage créé (dans le groupe choisi depuis la bannière, sinon sans groupe)
