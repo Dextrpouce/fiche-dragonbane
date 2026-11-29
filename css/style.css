@@ -992,3 +992,4 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .unload-row.based .unload-base { background: rgba(61, 110, 58, .2); border-radius: 6px; }
 .unload-load { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
 @media (max-width: 520px) { .unload-row { grid-template-columns: 1fr auto; } .unload-row select { grid-column: 1; max-width: none; } }
+.sale-row .sale-val .btn { white-space: nowrap; }

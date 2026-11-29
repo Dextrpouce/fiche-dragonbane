@@ -959,27 +959,53 @@ function saleCard(g) {
   const list = g.carriers.flatMap((k) => k.items.filter((it) => it.sell).map((it) => ({ k, it })));
   const total = list.reduce((n, { it }) => n + (+it.value || 0) * (+it.qty || 1), 0);
   const unknown = list.filter(({ it }) => !+it.value).length;
+  const guessable = list.filter(({ it }) => !+it.value && bookPrice(it.name)).length;
+  const barter = canBarter();
   return `<section class="card span-all sale">
     <h2>À vendre</h2>
     ${list.length ? list.map(({ k, it }) => `<div class="sale-row">
-        <span class="sale-main" data-act="gItem" data-k="${k.id}" data-id="${it.id}"><b>${esc(it.name)}${+it.qty > 1 ? ` ×${it.qty}` : ''}</b><small>${carrierIcon(k)} ${esc(k.name)}${+it.value && +it.qty > 1 ? ` · ${fmtMoney(+it.value)} pièce` : ''}</small></span>
-        <span class="sale-val">${+it.value ? fmtMoney(+it.value * (+it.qty || 1)) : '<span class="muted">à estimer</span>'}</span>
+        <span class="sale-main" data-act="gItem" data-k="${k.id}" data-id="${it.id}"><b>${esc(it.name)}${+it.qty > 1 ? ` ×${it.qty}` : ''}</b>${gearTag(it)}<small>${carrierIcon(k)} ${esc(k.name)}${+it.value && +it.qty > 1 ? ` · ${fmtMoney(+it.value)} pièce` : ''}</small></span>
+        <span class="sale-val">${+it.value ? fmtMoney(+it.value * (+it.qty || 1)) : bookPrice(it.name) ? `<button class="btn small ghost" data-act="gEstimate" data-k="${k.id}" data-id="${it.id}" title="Prix du livre : ${fmtMoney(bookPrice(it.name))} pièce">📖 Estimer</button>` : '<span class="muted">à estimer</span>'}</span>
+        ${barter ? `<button class="btn small ghost" data-act="gBarter" data-k="${k.id}" data-id="${it.id}" title="Jet de Marchandage puis vente">🎲</button>` : ''}
         <button class="btn small gold" data-act="gSell" data-k="${k.id}" data-id="${it.id}">Vendu</button>
       </div>`).join('')
       : '<div class="empty">Rien à vendre. Touche un objet d’une monture ou du char et coche « À vendre ».</div>'}
-    ${list.length ? `<div class="sale-total"><span>Valeur estimée</span><b>${fmtMoney(total)}</b></div>${unknown ? `<p class="small muted">${unknown} objet${unknown > 1 ? 's' : ''} sans estimation.</p>` : ''}` : ''}
+    ${list.length ? `<div class="sale-total"><span>Valeur estimée</span><b>${fmtMoney(total)}</b></div>${unknown ? `<p class="small muted">${unknown} objet${unknown > 1 ? 's' : ''} sans estimation.${guessable > 1 ? ` <button class="linkish" data-act="gEstimateAll">📖 Estimer les ${guessable} connus du livre</button>` : ''}</p>` : ''}` : ''}
+    ${list.length && barter ? `<p class="small muted hint">🎲 : jet de Marchandage de ${esc(C().name)}. Réussite : +20 % · Dragon : prix doublé · Démon : le marchand refuse la vente.</p>` : ''}
   </section>`;
+}
+// Prix du livre (liste de matériel, armes, armures) pour un objet de ce nom, par pièce
+function bookPrice(name) {
+  const n = R.norm(name || '');
+  const g = L.GEAR.find((x) => R.norm(x.name) === n); if (g) return g.cu || 0;
+  const w = L.WEAPONS.find((x) => R.norm(x.name) === n); if (w) return parseCost(w.cost);
+  const a = L.ARMORS.find((x) => R.norm(x.name) === n); if (a) return parseCost(a.cost);
+  return 0;
+}
+const canBarter = () => { const c = C(); return !!c && !c.stub && !ui.mjView && !!c.skills.find((x) => x.id === 'marchandage'); };
+// Jet de Marchandage, puis la fenêtre de vente avec le prix ajusté
+function barterSale(k, it) {
+  const c = C(); const sk = c.skills.find((x) => x.id === 'marchandage'); if (!sk) return;
+  let deal = null;
+  openRoll({ title: `Marchander : ${it.name}`, target: sk.value, attr: sk.attr, skill: sk,
+    note: `Prix estimé : ${+it.value ? fmtMoney(+it.value * (+it.qty || 1)) : 'aucun (indique-le ensuite)'}. Réussite : +20 % · Dragon : doublé · Démon : vente refusée.`,
+    next: { label: '💰 Vendre…', onClick: () => setTimeout(() => groupSellDialog(k, it, deal)) },
+    onResult: (r, st) => {
+      deal = r.dragon ? { f: 2, txt: 'Dragon : prix doublé' } : r.success ? { f: 1.2, txt: 'Marchandage réussi : +20 %' } : null;
+      st.msg += r.demon ? ' <b>Démon : le marchand est vexé et refuse de faire affaire.</b>' : r.success ? ` <b>${deal.txt}.</b>` : ' Échec : pas de meilleur prix.';
+    } });
 }
 
 // Vente : le prix obtenu entre dans la caisse, l'objet sort du transport (annulable)
-function groupSellDialog(k, it) {
-  const qty = +it.qty || 1;
+function groupSellDialog(k, it, deal = null) {
+  const qty = +it.qty || 1; const unit = Math.round((+it.value || 0) * (deal?.f || 1));
   openDialog({
     title: `Vendre : ${it.name}`,
     body: `<div class="fields">${F.num('qty', `Quantité vendue (sur ${qty})`, qty, 'full', `min="1" max="${qty}"`)}</div>
-      ${coinFields('p_', (+it.value || 0) * qty, 'Prix obtenu')}
+      ${deal ? `<p class="small good">🎲 ${esc(deal.txt)}${+it.value ? '' : ' : applique-le au prix que propose le marchand'}.</p>` : ''}
+      ${coinFields('p_', unit * qty, 'Prix obtenu')}
       <p class="small muted">${+it.value ? `Estimation : ${fmtMoney(+it.value)} pièce. ` : ''}Le prix va dans la caisse du groupe.</p>`,
-    actions: [cancel, { label: 'Vendre', primary: true, onClick: (f) => {
+    actions: [...(canBarter() && !deal ? [{ label: '🎲 Marchander', cls: 'ghost', onClick: () => { setTimeout(() => barterSale(k, it)); } }] : []), cancel, { label: 'Vendre', primary: true, onClick: (f) => {
       const n = clamp(Math.round(num(f.qty.value)), 1, qty);
       const coins = readCoins(f, 'p_'); const amount = totalCopper(coins);
       return gApply({ t: 'sell', k: k.id, id: it.id, qty: n, coins }, `${it.name} vendu${amount ? ` : +${fmtMoney(amount)}` : ''}`) && undefined;
@@ -987,8 +1013,8 @@ function groupSellDialog(k, it) {
     onOpen: (f) => {
       // Changer la quantité recalcule le prix d'après l'estimation
       f.qty.oninput = () => {
-        if (!+it.value) return;
-        const m = cuToCoins(+it.value * clamp(Math.round(num(f.qty.value)), 1, qty));
+        if (!unit) return;
+        const m = cuToCoins(unit * clamp(Math.round(num(f.qty.value)), 1, qty));
         f.p_or.value = m.or || ''; f.p_argent.value = m.argent || ''; f.p_cuivre.value = m.cuivre || '';
       };
     },
@@ -4407,6 +4433,13 @@ const A = {
   },
   gItem(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); if (it) groupItemDialog(k, it); },
   gAddItem(el) { groupAddItemDialog(G().carriers.find((x) => x.id === el.dataset.k)); },
+  gBarter(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); if (it) barterSale(k, it); },
+  gEstimate(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); const p = it && bookPrice(it.name); if (p) gApply({ t: 'itemEdit', k: k.id, id: it.id, v: { value: p } }, `${it.name} : ${fmtMoney(p)} pièce (prix du livre)`); },
+  gEstimateAll() {
+    let n = 0;
+    for (const k of G().carriers) for (const it of k.items) { const p = it.sell && !+it.value && bookPrice(it.name); if (p && gApply({ t: 'itemEdit', k: k.id, id: it.id, v: { value: p } })) n++; }
+    toast(`📖 ${n} objet${n > 1 ? 's' : ''} estimé${n > 1 ? 's' : ''} d’après les prix du livre`);
+  },
   gSell(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); if (it) groupSellDialog(k, it); },
   gSaddle(el) { gApply({ t: 'saddle', id: el.dataset.k, d: +el.dataset.d }); },
   gEditCarrier(el) { groupCarrierDialog(G().carriers.find((x) => x.id === el.dataset.k)); },
