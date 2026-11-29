@@ -412,7 +412,8 @@ function viewFiche(c) {
   const groups = ['gen', 'arme', 'magie', 'autre'].map((k) => {
     const list = skills.filter((s) => (s.kind || 'autre') === k).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     if (!list.length) return '';
-    return `<h3>${R.SKILL_KINDS[k]}</h3><div class="skills">${list.map((s) => skillRow(c, s)).join('')}</div>`;
+    // Sur deux colonnes, l'ordre alphabétique se lit de haut en bas, colonne par colonne
+    return `<h3>${R.SKILL_KINDS[k]}</h3><div class="skills" style="--rows:${Math.ceil(list.length / 2)}">${list.map((s) => skillRow(c, s)).join('')}</div>`;
   }).join('') || '<div class="empty">Aucune compétence ici.</div>';
 
   const abilities = c.abilities.map((a, i) => `<button class="list-item" data-act="ability" data-i="${i}">

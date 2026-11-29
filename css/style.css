@@ -250,8 +250,8 @@ nav.tabs button.active::before { content: ''; position: absolute; top: 0; left: 
 
 /* ---------- Compétences ---------- */
 .skills { display: grid; grid-template-columns: 1fr; column-gap: 18px; }
-@media (min-width: 560px) { .skills-card .skills { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 720px) and (max-width: 999px) { .skills-card .skills { grid-template-columns: 1fr; } }
+@media (min-width: 560px) { .skills-card .skills { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows, 1), auto); grid-auto-flow: column; } }
+@media (min-width: 720px) and (max-width: 999px) { .skills-card .skills { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; } }
 .skill {
   display: grid; grid-template-columns: 12px 1fr 34px 34px 18px; align-items: center; gap: 6px; padding: 6px 4px;
   border-bottom: 1px dashed var(--line); min-height: 42px; text-align: left; width: 100%; color: var(--ink);
