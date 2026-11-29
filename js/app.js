@@ -2966,6 +2966,22 @@ function giveTargets(c) {
     ...g.carriers.filter((k) => !isPerso(k)).map((k) => [k.id, `${carrierEmoji(k)} Ranger : ${k.name}`]),
   ];
 }
+// Envoie un objet (du sac, ou une arme / armure avec ses caractéristiques dans gear) vers un personnage ou un transport du groupe
+function giveTo(c, dest, moved) {
+  if (dest.startsWith('g:')) {
+    const cid = dest.slice(2); const to = G().roster?.[cid];
+    return !!to && gApply({ t: 'g:give', gift: { id: R.uid(), from: c.id, fromName: c.name, to: cid, toName: to.name, item: moved, at: Date.now() } }, `🎁 ${moved.name} donné à ${to.name}`);
+  }
+  const k = G().carriers.find((x) => x.id === dest); if (!k) return false;
+  const { gear, ...plain } = moved;
+  const notes = [plain.notes, gear ? gearSummary(gear) : ''].filter(Boolean).join(' · ');
+  return gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...plain, notes } }, isPerso(k) ? `🎁 ${moved.name} donné à ${k.name}` : `${moved.name} rangé : ${k.name}`);
+}
+const gearSummary = (g) => (g.kind === 'w' ? [g.data.damage && `dégâts ${g.data.damage}`, g.data.durability && `solidité ${g.data.durability}`, g.data.features].filter(Boolean).join(', ')
+  : [`armure ${g.data.rating || 0}`, g.data.banes && `désavantage : ${g.data.banes}`].filter(Boolean).join(', '));
+// Champ « Donner à… » des armes et armures (rangée sur une monture, elle devient un objet avec ses caractéristiques en note)
+const giveField = (c) => (C()?.stub || ui.guest || ui.mjView ? '' : (() => { const t = giveTargets(c); return t.length ? F.select('dest', 'Donner ou ranger', '', [['', '— Garder —'], ...t], 'full') : ''; })());
+
 // Chaque appareil annonce au groupe ses personnages (nom, joueur), pour qu'on puisse leur donner des objets
 function publishRoster() {
   if (!group.shared || ui.guest) return;
@@ -2984,9 +3000,12 @@ function receiveGifts() {
   for (const x of [...(G().gifts || [])]) {
     const ch = store.list().find((y) => y.id === x.to); if (!ch) continue;
     try { group.apply({ t: 'g:recv', id: x.id }, ch.name); } catch { continue; }
-    ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: x.item.notes || '', worn: false });
+    const gear = x.item.gear; let where = 'son sac';
+    if (gear?.kind === 'w') { ch.weapons.push({ ...gear.data }); where = 'ses armes'; }
+    else if (gear && !ch[gear.kind]?.name) { ch[gear.kind] = { ...gear.data }; where = gear.kind === 'armor' ? 'son armure (portée)' : 'son casque (porté)'; }
+    else ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: [x.item.notes, gear ? gearSummary(gear) : ''].filter(Boolean).join(' · '), worn: false });
     ch.updatedAt = Date.now(); store.save();
-    toast(x.back ? `↩ ${x.item.name} revient dans le sac de ${ch.name} (don annulé)` : `🎁 ${ch.name} reçoit ${x.item.name}${+x.item.qty > 1 ? ` ×${x.item.qty}` : ''} de ${x.fromName}`);
+    toast(x.back ? `↩ ${x.item.name} revient à ${ch.name} (don annulé, dans ${where})` : `🎁 ${ch.name} reçoit ${x.item.name}${+x.item.qty > 1 ? ` ×${x.item.qty}` : ''} de ${x.fromName} (dans ${where})`);
     n++;
   }
   return n;
@@ -3429,6 +3448,7 @@ function editWeapon(i) {
       ${F.text('durability', 'Solidité', w.durability)}
       ${F.text('features', 'Particularités', w.features, 'full', 'placeholder="Perforante, renversement…"')}
       ${F.check('broken', 'Arme brisée', w.broken, 'full')}
+      ${i >= 0 ? giveField(c) : ''}
     </div>
     <p class="small muted">FOR inférieure au minimum : désavantage à l’attaque et à la parade ; moins de la moitié : arme inutilisable.</p>`,
     actions: [
@@ -3437,6 +3457,7 @@ function editWeapon(i) {
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         Object.assign(w, { name: f.name.value.trim() || 'Arme', skill: f.skill.value, damage: f.damage.value.trim(), bonus: f.bonus.value, strReq: num(f.strReq.value), grip: f.grip.value, range: f.range.value.trim(), durability: f.durability.value.trim(), features: f.features.value.trim(), broken: f.broken.checked });
         if (i < 0) c.weapons.push(w);
+        if (f.dest?.value && giveTo(c, f.dest.value, { name: w.name, qty: 1, weight: 1, notes: '', gear: { kind: 'w', data: { ...w } } })) c.weapons.splice(i, 1);
         commit();
       } },
     ],
@@ -3557,15 +3578,7 @@ function editItem(i) {
         if (i < 0) c.items.push(it);
         if (f.dest?.value) {
           const n = clamp(f.destQty ? num(f.destQty.value) : it.qty, 1, it.qty);
-          const moved = { name: it.name, qty: n, weight: it.weight, notes: it.notes };
-          let ok = false;
-          if (f.dest.value.startsWith('g:')) {
-            const cid = f.dest.value.slice(2); const to = G().roster?.[cid];
-            ok = to && gApply({ t: 'g:give', gift: { id: R.uid(), from: c.id, fromName: c.name, to: cid, toName: to.name, item: moved, at: Date.now() } }, `🎁 ${it.name} donné à ${to.name}`);
-          } else {
-            const k = G().carriers.find((x) => x.id === f.dest.value);
-            ok = k && gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...moved } }, isPerso(k) ? `🎁 ${it.name} donné à ${k.name}` : `${it.name} rangé : ${k.name}`);
-          }
+          const ok = giveTo(c, f.dest.value, { name: it.name, qty: n, weight: it.weight, notes: it.notes });
           if (ok) { if (n < it.qty) it.qty -= n; else c.items.splice(i, 1); }
         }
         commit();
@@ -4330,11 +4343,14 @@ const A = {
         ${F.text('name', 'Nom', a.name, 'full', `placeholder="${k === 'armor' ? 'Cotte de mailles…' : 'Heaume…'}"`)}
         ${F.num('rating', 'Valeur d’armure', a.rating)}
         ${F.text('banes', 'Désavantage sur', a.banes, 'full', `placeholder="${k === 'armor' ? 'Discrétion, Esquive' : 'Vigilance'}"`)}
+        ${a.name ? giveField(c) : ''}
       </div><p class="small muted">Sépare les compétences par des virgules : le lanceur de dés ajoutera le désavantage automatiquement.</p>`,
       actions: [
         ...(a.name || a.rating ? [{ label: k === 'armor' ? 'Retirer l’armure' : 'Retirer le casque', cls: 'ghost', onClick: () => { Object.assign(a, { name: '', rating: 0, banes: '' }); commit(); } }, 'spacer'] : []),
         cancel, { label: 'Enregistrer', primary: true, onClick: (f) => {
-          Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: f.banes.value.trim() }); commit();
+          Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: f.banes.value.trim() });
+          if (f.dest?.value && a.name && giveTo(c, f.dest.value, { name: a.name, qty: 1, weight: k === 'armor' ? 2 : 1, notes: '', gear: { kind: k, data: { ...a } } })) Object.assign(a, { name: '', rating: 0, banes: '' });
+          commit();
         } }],
       onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; f.banes.value = x.banes; }; },
     });

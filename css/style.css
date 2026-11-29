@@ -930,8 +930,7 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .map-pin.done span { filter: grayscale(1) contrast(.9) drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
 .map-pin.done::after { content: '\2713'; position: absolute; left: calc(50% + 4px); top: 10px; width: 14px; height: 14px; border-radius: 50%; background: #4d7a3e; color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; border: 1px solid #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
 .map-pin.done small { position: relative; background: rgba(215, 210, 200, .95); color: #5a5448; border-color: rgba(100, 90, 75, .55); }
-.map-pin.done small::after { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 1.5px; background: #5a5448; pointer-events: none; }
-.map-list .chip.done { opacity: .75; text-decoration: line-through; }
+.map-list .chip.done { opacity: .75; }
 .place-card.done { opacity: .7; }
 .place-card { position: relative; }
 .done-badge { position: absolute; top: 8px; right: 8px; font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: rgba(120, 110, 95, .15); color: #6b6458; border: 1px solid rgba(120, 110, 95, .35); }
