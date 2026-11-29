@@ -110,7 +110,7 @@ const OP_CAT = {
   itemAdd: 'materiel', itemEdit: 'materiel', itemDel: 'materiel', itemMove: 'materiel', itemTake: 'materiel',
   carrierAdd: 'materiel', carrierEdit: 'materiel', carrierDel: 'materiel', saddle: 'materiel', harness: 'materiel',
   'p:lend': 'persos', 'p:unlend': 'persos',
-  'r:add': 'achats', 'r:edit': 'achats', 'r:status': 'achats', 'r:order': 'achats', 'r:pay': 'achats', 'r:unpay': 'achats', 'r:buy': 'achats', 'r:unbuy': 'achats', 'r:deliver': 'achats', 'r:del': 'achats', 'r:vote': 'achats',
+  'r:add': 'achats', 'r:edit': 'achats', 'r:status': 'achats', 'r:order': 'achats', 'r:pay': 'achats', 'r:unpay': 'achats', 'r:buy': 'achats', 'r:unbuy': 'achats', 'r:deliver': 'achats', 'r:del': 'achats', 'r:vote': 'achats', 'r:rank': 'achats',
 };
 export function applyOp(s, op) {
   const e = applyOp0(s, op);
@@ -149,6 +149,12 @@ function applyOp0(s, op) {
       case 'r:vote': {
         const r = req(); r.votes ||= {};
         if (op.v) r.votes[op.key] = { v: op.v, name: op.name }; else delete r.votes[op.key];
+        return { text: '', changed: true };
+      }
+      case 'r:rank': {
+        // Ordre d'achat choisi par le groupe ; order null = revenir au classement par votes
+        const pos = new Map((op.order || []).map((id, i) => [id, i]));
+        s.requests.forEach((r) => { if (pos.has(r.id)) r.rank = pos.get(r.id); else delete r.rank; });
         return { text: '', changed: true };
       }
       case 'r:edit': { const r = req(); Object.assign(r, op.v); return { text: `Demande modifiée : ${what(r)}` }; }

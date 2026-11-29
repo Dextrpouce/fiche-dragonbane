@@ -2715,6 +2715,11 @@ const REQ_STATE = { demande: ['📨', 'demandé'], commande: ['⏳', 'commandé'
 const reqBadge = (r) => `<span class="tag req-${r.status}">${REQ_STATE[r.status]?.[0] || ''} ${REQ_STATE[r.status]?.[1] || ''}</span>`;
 const reqDest = (r) => ({ w: 'ses armes', a: 'son armure', h: 'son casque' })[r.kind] || 'son sac';
 
+// Ordre d'achat : commandes prêtes, commandes en cours, puis demandes dans l'ordre choisi (sinon par votes), refusées à la fin
+const REQ_ORDER = { prete: 0, commande: 1, demande: 2, refusee: 3 };
+const reqOpenSorted = (reqs) => reqs.filter((r) => r.status !== 'achetee').sort((a, b) => (REQ_ORDER[a.status] ?? 9) - (REQ_ORDER[b.status] ?? 9)
+  || (a.status === 'demande' ? (a.rank ?? 1e9) - (b.rank ?? 1e9) : 0) || reqScore(b) - reqScore(a) || (a.at || 0) - (b.at || 0));
+
 // Onglet Sac : ma liste de courses
 function wishCard(c) {
   if (ui.guest || ui.mjView || c.stub) return '';
@@ -2722,9 +2727,11 @@ function wishCard(c) {
   const rows = (c.wish || []).map((w, i) => {
     const r = w.reqId && reqs.find((x) => x.id === w.reqId);
     const cost = (+w.price || 0) * (+w.qty || 1);
-    const st = r ? `${reqBadge(r)}${r.status === 'demande' ? ` <span class="small muted">👍 ${reqVotes(r, 1).length} · 👎 ${reqVotes(r, -1).length}</span>` : ''}` : w.reqId ? '<span class="tag">retiré du groupe</span>' : '';
+    const pos = r?.status === 'demande' ? reqOpenSorted(reqs).filter((x) => x.status === 'demande').indexOf(r) + 1 : 0;
+    const st = r ? `${reqBadge(r)}${r.status === 'demande' ? ` <span class="small muted">n° ${pos} · 👍 ${reqVotes(r, 1).length} · 👎 ${reqVotes(r, -1).length}</span>` : ''}` : w.reqId ? '<span class="tag">retiré du groupe</span>' : '';
+    const poor = (!r || r.status !== 'achetee') && Math.max(0, (r ? reqCost(r) - (+r.paid || 0) : cost)) > totalCopper(g.money) ? ' <span class="tag bad" title="La caisse du groupe ne suffit pas">💸 trop cher</span>' : '';
     return `<div class="wish-row">
-      <button class="list-item" data-act="wishEdit" data-i="${i}"><span class="li-main"><div class="li-title">${esc(w.name)}${+w.qty > 1 ? ` <span class="muted">×${w.qty}</span>` : ''} ${st}</div>
+      <button class="list-item" data-act="wishEdit" data-i="${i}"><span class="li-main"><div class="li-title">${esc(w.name)}${+w.qty > 1 ? ` <span class="muted">×${w.qty}</span>` : ''} ${st}${poor}</div>
         <div class="li-sub">${[cost ? fmtMoney(cost) : '', w.where, w.notes].filter(Boolean).map(esc).join(' · ')}</div></span></button>
       ${r ? '' : `<button class="btn small" data-act="wishSend" data-i="${i}" title="Le groupe pourra voter, puis l’acheter avec la caisse">📨 Demander au groupe</button>`}
     </div>`;
@@ -2759,20 +2766,34 @@ function wishSend(i) {
 // Onglet Groupe : demandes d'achat, votées et classées
 function requestsCard(g) {
   const reqs = g.requests || [];
-  const ORDER = { prete: 0, commande: 1, demande: 2, refusee: 3 };
-  const open = reqs.filter((r) => r.status !== 'achetee').sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || reqScore(b) - reqScore(a) || (a.at || 0) - (b.at || 0));
+  const open = reqOpenSorted(reqs);
   const bought = reqs.filter((r) => r.status === 'achetee').sort((a, b) => (b.boughtAt || 0) - (a.boughtAt || 0)).slice(0, 10);
-  const toPay = open.filter((r) => r.status !== 'refusee').reduce((t, r) => t + Math.max(0, reqCost(r) - (+r.paid || 0)), 0);
+  const caisse = totalCopper(g.money);
+  // Budget : on descend la liste dans l'ordre d'achat ; un achat est payable s'il tient dans ce qui reste après ceux du dessus
+  let left = caisse; let toPay = 0; const budget = {};
+  open.filter((r) => r.status !== 'refusee').forEach((r) => {
+    const rest = Math.max(0, reqCost(r) - (+r.paid || 0)); toPay += rest;
+    const over = rest > left; if (!over) left -= rest;
+    budget[r.id] = { rest, over, alone: rest > caisse };
+  });
+  const okList = open.filter((r) => budget[r.id] && !budget[r.id].over); const koList = open.filter((r) => budget[r.id]?.over);
+  const sum = (l) => l.reduce((t, r) => t + budget[r.id].rest, 0);
+  const dem = open.filter((r) => r.status === 'demande'); const ranked = dem.some((r) => r.rank != null);
   const me = voterKey();
   const row = (r) => {
     const mine = r.votes?.[me]?.v || 0; const ups = reqVotes(r, 1); const downs = reqVotes(r, -1);
     const cost = reqCost(r); const rest = Math.max(0, cost - (+r.paid || 0));
+    const b = budget[r.id];
+    const money = !b?.over ? '' : b.alone ? ` <span class="tag bad" title="Même seul, la caisse ne suffit pas">💸 manque ${fmtMoney(b.rest - caisse)}</span>` : ' <span class="tag warn" title="Payable seul, mais la caisse part dans les achats placés au-dessus">⏸ après ceux du dessus</span>';
+    const di = dem.indexOf(r);
+    const rank = di < 0 ? '<div class="req-rank"></div>' : `<div class="req-rank"><button class="rk" data-act="reqMove" data-id="${r.id}" data-d="-1" ${di ? '' : 'disabled'} title="Acheter plus tôt">▲</button><b>${di + 1}</b><button class="rk" data-act="reqMove" data-id="${r.id}" data-d="1" ${di < dem.length - 1 ? '' : 'disabled'} title="Acheter plus tard">▼</button></div>`;
     const main = r.status === 'demande' ? `<button class="btn small" data-act="reqBuy" data-id="${r.id}">Acheter</button>`
       : r.status === 'commande' || r.status === 'prete' ? `<button class="btn small ${r.status === 'prete' ? 'gold' : 'ghost'}" data-act="reqBuy" data-id="${r.id}">Récupérer</button>` : '';
-    return `<div class="req ${r.status}">
+    return `<div class="req ${r.status}${b?.over ? ' over' : ''}">
+      ${rank}
       <div class="req-votes"><button class="vote ${mine > 0 ? 'on' : ''}" data-act="reqVote" data-id="${r.id}" data-v="1" title="${esc(ups.join(', ') || 'Pour')}">👍 ${ups.length}</button><button class="vote down ${mine < 0 ? 'on' : ''}" data-act="reqVote" data-id="${r.id}" data-v="-1" title="${esc(downs.join(', ') || 'Contre')}">👎 ${downs.length}</button></div>
       <button class="req-main" data-act="reqOpen" data-id="${r.id}">
-        <span class="req-title"><b>${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''}</b> ${reqBadge(r)}</span>
+        <span class="req-title"><b>${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''}</b> ${reqBadge(r)}${money}</span>
         <small>${r.forName ? `pour <b>${esc(r.forName)}</b>` : 'pour le groupe'} · ${fmtMoney(cost)}${+r.paid ? ` · versé ${fmtMoney(+r.paid)}, <b>reste ${fmtMoney(rest)}</b>` : ''}${r.where ? ` · ${esc(r.where)}` : ''}${r.eta ? ` · prêt : ${esc(r.eta)}` : ''}</small>
         <small class="muted">demandé par ${esc(r.by)}${r.notes ? ` · ${esc(r.notes)}` : ''}</small>
       </button>
@@ -2781,8 +2802,10 @@ function requestsCard(g) {
   };
   return `<section class="card span-all reqs">
     <h2>🛒 Demandes d’achat</h2>
+    ${toPay ? `<div class="req-budget"><span class="ok">✔ Payable maintenant : <b>${okList.length}</b>${okList.length ? ` (${fmtMoney(sum(okList))})` : ''}</span>${koList.length ? `<span class="ko">💸 Pas les moyens pour l’instant : <b>${koList.length}</b> · il manque ${fmtMoney(toPay - caisse)} pour tout</span>` : ''}<span class="muted">caisse ${fmtMoney(caisse)}</span></div>` : ''}
+    ${dem.length > 1 ? `<p class="small muted">Les chiffres 1, 2, 3… donnent l’ordre d’achat des demandes : ▲▼ pour le changer${ranked ? ` · <button class="linkish" data-act="reqUnrank">revenir au classement par votes</button>` : ' (par défaut : par votes)'}.</p>` : ''}
     ${open.map(row).join('') || '<p class="empty">Aucune demande. Chaque joueur peut envoyer une ligne de sa liste de courses (onglet Sac), ou ajoute ici un achat pour le groupe.</p>'}
-    ${toPay ? `<p class="small muted">À prévoir : <b>${fmtMoney(toPay)}</b> · caisse : ${fmtMoney(totalCopper(g.money))}${toPay > totalCopper(g.money) ? ' <b class="bad">(pas assez pour tout)</b>' : ''}</p>` : ''}
+    ${toPay ? `<p class="small muted">À prévoir en tout : <b>${fmtMoney(toPay)}</b> · caisse : ${fmtMoney(caisse)}</p>` : ''}
     <div class="add-row"><button class="btn ghost small" data-act="reqNew">${icon('plus')} Demande pour le groupe</button></div>
     ${bought.length ? `<details class="req-done"><summary class="small">Derniers achats (${bought.length})</summary>${bought.map((r) => `<p class="small">✓ ${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''} · ${r.forName ? `pour ${esc(r.forName)}${r.delivered ? '' : ' <span class="muted">(arrivera dans sa fiche à la prochaine ouverture de son appli)</span>'}` : 'groupe'} · ${fmtMoney((+r.spent || 0) + (+r.paid || 0))}${r.boughtAt ? ` · ${fmtDate(r.boughtAt)}` : ''}</p>`).join('')}</details>` : ''}
   </section>`;
@@ -4239,6 +4262,14 @@ const A = {
   reqNew() { reqNewDialog(); },
   reqOpen(el) { const r = (G().requests || []).find((x) => x.id === el.dataset.id); if (r) reqDialog(r); },
   reqBuy(el) { const r = (G().requests || []).find((x) => x.id === el.dataset.id); if (r) reqBuyDialog(r); },
+  reqMove(el) {
+    const dem = reqOpenSorted(G().requests || []).filter((x) => x.status === 'demande').map((x) => x.id);
+    const i = dem.indexOf(el.dataset.id); const j = i + +el.dataset.d;
+    if (i < 0 || j < 0 || j >= dem.length) return;
+    [dem[i], dem[j]] = [dem[j], dem[i]];
+    gApply({ t: 'r:rank', order: dem });
+  },
+  reqUnrank() { gApply({ t: 'r:rank', order: null }); },
   reqVote(el) {
     const r = (G().requests || []).find((x) => x.id === el.dataset.id); if (!r) return;
     const v = +el.dataset.v; const key = voterKey();

@@ -940,7 +940,7 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .wish-row { display: flex; align-items: center; gap: 8px; }
 .wish-row .list-item { flex: 1; min-width: 0; }
 .wish-row > .btn { flex: none; }
-.req { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line, rgba(120, 90, 40, .2)); }
+.req { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line, rgba(120, 90, 40, .2)); }
 .req:last-of-type { border-bottom: 0; }
 .req.refusee { opacity: .6; }
 .req-votes { display: flex; flex-direction: column; gap: 4px; }
@@ -958,6 +958,19 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 @media (max-width: 520px) {
   .wish-row { flex-wrap: wrap; }
   .wish-row > .btn { margin-left: auto; }
-  .req { grid-template-columns: auto 1fr; }
-  .req > .btn { grid-column: 2; justify-self: end; }
+  .req { grid-template-columns: auto auto 1fr; }
+  .req > .btn { grid-column: 3; justify-self: end; }
 }
+
+/* Ordre d'achat et budget */
+.req-rank { display: flex; flex-direction: column; align-items: center; min-width: 22px; line-height: 1.1; }
+.req-rank b { font-size: .85rem; }
+.rk { font: inherit; font-size: .9rem; padding: 2px 6px; background: none; border: 0; color: inherit; cursor: pointer; opacity: .75; }
+.rk:disabled { opacity: .15; cursor: default; }
+.req.over .req-main > small:first-of-type { color: var(--red); }
+.req.over { box-shadow: inset 3px 0 0 rgba(179, 48, 42, .6); padding-left: 6px; background: rgba(179, 48, 42, .04); }
+.tag.warn { background: rgba(200, 150, 40, .2); }
+.req-budget { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: .85rem; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: rgba(120, 90, 40, .08); }
+.req-budget .ok { color: #3d6e3a; }
+.req-budget .ko { color: var(--red); }
+.linkish { font: inherit; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
