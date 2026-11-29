@@ -2017,6 +2017,9 @@ const J_FIELDS = [['places', 'Lieux', 'Villages, ruines, chemins…', 3], ['loot
 const NPC_ATT = { ami: ['Allié', 'good'], neutre: ['Neutre', ''], hostile: ['Hostile', 'bad'], inconnu: ['Inconnu', 'muted'] };
 const npcOf = (j, id) => j.npcs.find((n) => n.id === id);
 const npcSessions = (j, id) => j.journal.filter((s) => (s.npcIds || []).includes(id)).sort((a, b) => a.n - b.n);
+// Lieux où se trouve un PNJ (la liste est tenue par le lieu : lieu.npcIds)
+const npcPlaces = (j, id) => (j.lieux || []).filter((l) => (l.npcIds || []).includes(id)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+const placeChip = (l) => `<button class="chip" data-act="placeOpen" data-id="${l.id}">${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}</button>`;
 // Image d'un PNJ : rangée à part (media) ; les toutes premières vignettes restaient dans la fiche (portrait)
 const npcImg = (n) => (n.photo && media.get(n.photo)?.image) || n.portrait || '';
 const npcFace = (n, cls = '') => (npcImg(n) ? `<span class="npc-face ${cls}" style="background-image:url('${npcImg(n)}')"></span>`
@@ -2025,13 +2028,14 @@ function npcCards(j) {
   if (!j.npcs.length) return '<div class="empty">Aucun PNJ pour l’instant. Crée-les ici ou depuis une session (« PNJ rencontrés »).</div>';
   return `<div class="npc-grid">${[...j.npcs].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((n) => {
     const [att, cls] = NPC_ATT[n.attitude] || NPC_ATT.inconnu;
-    const seen = npcSessions(j, n.id);
-    return `<article class="npc-card" data-pres="npc:${n.id}" data-search="${esc(R.norm([n.name, n.role, n.place, n.notes].join(' ')))}">
+    const seen = npcSessions(j, n.id); const at = npcPlaces(j, n.id);
+    return `<article class="npc-card" data-pres="npc:${n.id}" data-search="${esc(R.norm([n.name, n.role, n.place, n.notes, ...at.map((l) => l.name)].join(' ')))}">
       <button class="npc-main" data-act="npcOpen" data-id="${n.id}">
         ${npcFace(n)}
         <span class="npc-txt"><b>${esc(n.name)}</b><small>${esc(n.role || '')}</small></span>
         <span class="tag npc-att ${cls}">${att}</span>
       </button>
+      ${at.length ? `<div class="npc-seen"><small class="muted">Se trouve à :</small>${at.map(placeChip).join('')}</div>` : ''}
       ${n.place ? `<p class="small npc-place">📍 ${esc(n.place)}</p>` : ''}
       ${n.notes ? `<p class="small npc-notes">${esc(n.notes)}</p>` : ''}
       ${group.shared && C().secret?.n?.[n.id] ? `<p class="small npc-notes npc-secret">🔒 ${esc(C().secret.n[n.id])}</p>` : ''}
@@ -2067,10 +2071,11 @@ function npcDialog(npc, linkTo = null) {
       </div>
       <div class="fields">
         ${F.select('attitude', 'Attitude envers le groupe', cur.attitude, Object.entries(NPC_ATT).map(([k, [l]]) => [k, l]))}
-        ${F.text('place', 'Où le trouver', cur.place, '', 'placeholder="Ex. Atelier près du port"')}
+        ${F.text('place', j.lieux.length ? 'Où le trouver (précision)' : 'Où le trouver', cur.place, '', 'placeholder="Ex. Atelier près du port"')}
         ${F.area('notes', group.shared ? 'Notes (partagées avec le groupe)' : 'Notes', cur.notes)}
         ${group.shared && !C().stub ? `<div class="field full j-secret"><label>🔒 Mes notes secrètes <small>visibles par toi${group.shared?.mj ? " et le MJ" : " seul"}</small></label><textarea name="secret" rows="2">${esc(C().secret.n[npc?.id] || '')}</textarea></div>` : ''}
       </div>
+      ${j.lieux.length ? `<p class="small"><b>Se trouve à</b> <span class="muted">(lieux du journal)</span></p><div class="place-npcs">${[...j.lieux].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((l) => `<label class="check"><input type="checkbox" name="pl_${l.id}" ${npc && (l.npcIds || []).includes(npc.id) ? 'checked' : ''}><span>${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}</span></label>`).join('')}</div>` : ''}
       ${isMJ() ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea name="mjnote" rows="3">${esc(npc ? store.mjNote(group.shared.id, 'n', npc.id) : '')}</textarea></div>` : ''}
       ${npc ? mjSecretBlock('n', npc.id) : ''}
       ${seen.length ? `<p class="small muted">Rencontré : ${seen.map((s) => `Session ${s.n}${s.title ? ` (${esc(s.title)})` : ''}`).join(', ')}</p>` : ''}
@@ -2103,6 +2108,12 @@ function npcDialog(npc, linkTo = null) {
         if (f.secret) { const c = C(); const t = f.secret.value.trim(); if (t) c.secret.n[nid] = t; else delete c.secret.n[nid]; c.updatedAt = Date.now(); store.save(); }
         if (isNew) jApply({ t: 'j:npcAdd', npc: { id: nid, ...v }, sid: linkTo });
         else { const p = protectEdit(cur, npcOf(J(), nid), v, 'fiche'); if (Object.keys(p).length) jApply({ t: 'j:npcSet', nid, v: p }); }
+        // Lieux cochés : une opération par changement (même nom déjà connu : le PNJ existant a été repris)
+        const jj = J(); const real = npcOf(jj, nid) || jj.npcs.find((x) => R.norm(x.name) === R.norm(name));
+        if (real) for (const l of jj.lieux) {
+          const box = f[`pl_${l.id}`]; if (!box) continue;
+          if (box.checked !== (l.npcIds || []).includes(real.id)) jApply({ t: 'j:npcPlace', nid: real.id, pid: l.id, on: box.checked });
+        }
       } },
     ],
     onOpen: (f) => {

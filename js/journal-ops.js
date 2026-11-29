@@ -74,7 +74,15 @@ export function applyJournalOp(s, op) {
       const n = npc(op.nid);
       s.npcs = s.npcs.filter((y) => y !== n);
       s.journal.forEach((x) => { x.npcIds = (x.npcIds || []).filter((id) => id !== n.id); });
+      s.lieux.forEach((l) => { if (l.npcIds?.includes(n.id)) l.npcIds = l.npcIds.filter((id) => id !== n.id); });
       return ok(`PNJ supprimé : ${n.name}`);
+    }
+    // PNJ présent (on: true) ou non dans un lieu, depuis la fiche du PNJ
+    case 'j:npcPlace': {
+      const n = npc(op.nid); const l = lieu(op.pid); const ids = l.npcIds || [];
+      if (ids.includes(n.id) === !!op.on) return { text: '' };
+      l.npcIds = op.on ? [...ids, n.id] : ids.filter((id) => id !== n.id);
+      return ok(op.on ? `${n.name} : se trouve à ${l.name}` : `${n.name} : n’est plus à ${l.name}`);
     }
     case 'j:npcLink': {
       const x = ses(op.sid); npc(op.nid); x.npcIds ||= [];
