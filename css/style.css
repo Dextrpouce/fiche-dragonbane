@@ -1033,3 +1033,5 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .invite-note { color: var(--ink-soft); margin: 10px 0 0; }
 .invite-note.warn { color: var(--red-dk); }
 .invite .dlg-actions .linkish { color: #6b4f24; min-height: 44px; padding: 0 6px; }
+.chip.pin-add { border-style: dashed; }
+.chip.pin-add.on { background: rgba(200, 150, 40, .25); border-style: solid; }

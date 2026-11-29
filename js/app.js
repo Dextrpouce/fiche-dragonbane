@@ -2142,13 +2142,20 @@ function placeCards(j) {
       ${mjNoteLine('l', l.id)}
       ${mjSecretBlock('l', l.id)}
       ${jEd(l, 'fiche')}
-      ${l.pin && J().map ? `<div class="npc-seen"><button class="chip" data-act="mapFocus" data-id="${l.id}">🗺️ Voir sur la carte</button></div>` : ''}
+      ${J().map ? `<div class="npc-seen">${l.pin ? `<button class="chip" data-act="mapFocus" data-id="${l.id}">🗺️ Voir sur la carte</button>` : `<button class="chip pin-add" data-act="mapPlaceFor" data-id="${l.id}">📍 Placer sur la carte</button>`}</div>` : ''}
       ${npcs.length ? `<div class="npc-seen"><small class="muted">PNJ sur place :</small>${npcs.map((n) => `<button class="chip" data-act="npcOpen" data-id="${n.id}">${esc(n.name)}</button>`).join('')}</div>` : ''}
       ${seen.length ? `<div class="npc-seen"><small class="muted">Visité :</small>${seen.map((s) => `<button class="chip" data-act="jGoSession" data-id="${s.id}" title="${esc(s.title || '')}">S${s.n}</button>`).join('')}</div>` : ''}
     </article>`;
   }).join('')}</div>`;
 }
 // Fiche d'un lieu (création si lieu est null ; linkTo : session à laquelle le relier)
+// Placer un lieu précis : on ouvre la carte, le prochain toucher pose son marqueur
+function startPlacing(id) {
+  const l = J().lieux.find((x) => x.id === id); if (!l) return;
+  if (dlg.open) dlg.close();
+  ui.jView = 'carte'; ui.mapPlace = id; render(); window.scrollTo(0, 0);
+  toast(`Touche la carte à l’endroit de ${l.name}`);
+}
 function placeDialog(lieu, linkTo = null) {
   const j = J(); const isNew = !lieu;
   const cur = lieu ? { ...lieu } : { name: '', kind: 'village', where: '', notes: '', npcIds: [] };
@@ -2180,7 +2187,7 @@ function placeDialog(lieu, linkTo = null) {
       ${isMJ() ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea name="mjnote" rows="3">${esc(lieu ? store.mjNote(group.shared.id, 'l', lieu.id) : '')}</textarea></div>` : ''}
       ${lieu ? mjSecretBlock('l', lieu.id) : ''}
       <label class="check"><input type="checkbox" name="done" ${lieu?.done ? 'checked' : ''}><span>✓ Lieu terminé : plus rien à y faire (grisé sur la carte)</span></label>
-      ${lieu?.pin ? '<label class="check"><input type="checkbox" name="noPin"><span>Retirer l’épingle de la carte</span></label>' : ''}
+      ${lieu?.pin ? '<label class="check"><input type="checkbox" name="noPin"><span>Retirer l’épingle de la carte</span></label>' : lieu && J().map ? `<p><button type="button" class="btn small ghost" data-place-pin="${lieu.id}">📍 Placer sur la carte</button></p>` : ''}
       ${seen.length ? `<p class="small muted">Visité : ${seen.map((s) => `Session ${s.n}${s.title ? ` (${esc(s.title)})` : ''}`).join(', ')}</p>` : ''}
       ${img ? '<label class="check"><input type="checkbox" name="noPhoto"><span>Retirer l’image</span></label>' : ''}
       <div class="npc-zoom" hidden><img alt=""><small>Touche pour fermer</small></div>`,
@@ -2213,6 +2220,7 @@ function placeDialog(lieu, linkTo = null) {
       } },
     ],
     onOpen: (f) => {
+      f.querySelector('[data-place-pin]')?.addEventListener('click', (e) => startPlacing(e.currentTarget.dataset.placePin));
       const pick = (camera) => chooseImage(camera, async (file) => {
         try {
           f.dataset.photo = await readPortrait(file, 1000, 1000, 180000); // un plan doit rester lisible
@@ -2259,12 +2267,14 @@ function viewJournal(c) {
   const jTabs = `<div class="filters j-tabs"><button class="chip ${ui.jView !== 'npcs' ? 'on' : ''}" data-act="jView" data-v="sessions">Sessions (${list.length})</button><button class="chip ${ui.jView === 'npcs' ? 'on' : ''}" data-act="jView" data-v="npcs">PNJ (${j.npcs.length})</button><button class="chip ${ui.jView === 'lieux' ? 'on' : ''}" data-act="jView" data-v="lieux">Lieux (${j.lieux.length})</button><button class="chip ${ui.jView === 'carte' ? 'on' : ''}" data-act="jView" data-v="carte">🗺️ Carte</button></div>${sh ? `<button class="btn ghost small hist-mini" data-act="history" data-f="journal">${icon('history')} Qui a modifié quoi</button>` : ''}`;
   if (ui.jView === 'carte') {
     const placed = j.lieux.filter((l) => l.pin);
+    const free = j.lieux.filter((l) => !l.pin).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     return `<div class="grid journal">
       <section class="card j-list">
         <h2>Journal</h2>${shareInfo}${jTabs}
-        ${j.map ? `<button class="btn block ${ui.mapPlace ? 'gold' : ''}" data-act="mapPlace">📍 ${ui.mapPlace ? 'Touche la carte… (annuler)' : 'Placer un lieu'}</button>` : ''}
+        ${j.map ? `<button class="btn block ${ui.mapPlace ? 'gold' : ''}" data-act="mapPlace">📍 ${typeof ui.mapPlace === 'string' ? `Touche la carte pour ${esc(j.lieux.find((l) => l.id === ui.mapPlace)?.name || 'ce lieu')}… (annuler)` : ui.mapPlace ? 'Touche la carte… (annuler)' : 'Placer un lieu'}</button>` : ''}
         <button class="btn ghost small" data-act="mapUpload">${icon('upload')} ${j.map ? 'Changer l’image de la carte' : 'Choisir l’image de la carte'}</button>
         <p class="small muted">${sh ? 'La carte est partagée avec le groupe : chacun peut y placer les lieux du journal.' : 'Carte du journal personnel : l’image reste sur cet appareil.'} Touche une épingle pour ouvrir la fiche du lieu. Glisse pour te déplacer, pince ou molette pour zoomer.</p>
+        ${j.map && free.length ? `<p class="small"><b>Pas encore sur la carte</b> <span class="muted">(touche un lieu, puis la carte)</span></p><div class="map-list">${free.map((l) => `<button class="chip pin-add ${ui.mapPlace === l.id ? 'on' : ''}" data-act="mapPlaceFor" data-id="${l.id}">📍 ${esc(l.name)}</button>`).join('')}</div>${placed.length ? '<p class="small"><b>Sur la carte</b></p>' : ''}` : ''}
         ${placed.length ? `<div class="map-list">${[...placed].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((l) => `<button class="chip ${l.done ? 'done' : ''}" data-act="mapFocus" data-id="${l.id}">${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}${l.done ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
       </section>
       <section class="card j-map-card">${mapHtml(j)}</section>
@@ -2428,7 +2438,11 @@ function mountMap() {
     if (ui.mapPlace) {
       const r = inner.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width; const y = (e.clientY - r.top) / r.height;
-      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) mapPlaceDialog(x, y);
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+        const id = ui.mapPlace;
+        if (typeof id === 'string' && J().lieux.some((l) => l.id === id)) { jApply({ t: 'j:pin', pid: id, pin: { x, y } }); ui.mapPlace = false; render(); }
+        else mapPlaceDialog(x, y);
+      }
     }
   };
 }
@@ -4168,6 +4182,7 @@ const A = {
   mapPlace() { ui.mapPlace = !ui.mapPlace; if (ui.mapPlace) toast('Touche la carte à l’endroit du lieu'); render(); },
   mapZoom(el) { mapCtl?.zoom(+el.dataset.d); },
   mapFull() { ui.mapFull = !ui.mapFull; render(); },
+  mapPlaceFor(el) { if (ui.mapPlace === el.dataset.id) { ui.mapPlace = false; render(); } else startPlacing(el.dataset.id); },
   mapFocus(el) { ui.mapFocusId = el.dataset.id; ui.jView = 'carte'; render(); setTimeout(() => { ui.mapFocusId = null; }, 3000); },
   mapUpload() {
     chooseImage(false, async (file) => {
