@@ -694,7 +694,7 @@ function viewGroupe(c) {
     const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
     const items = k.items.map((it) => `<button class="list-item" data-act="gItem" data-k="${k.id}" data-id="${it.id}">
         <span class="badge soft" title="Encombrement">${+((+it.weight || 0) * (+it.qty || 1)).toFixed(2)}</span>
-        <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${it.sell ? ` <span class="tag sell">à vendre${+it.value ? ` · ${fmtMoney(+it.value * (+it.qty || 1))}` : ''}</span>` : ''}</div>${it.notes ? `<div class="li-sub">${esc(it.notes)}</div>` : ''}</span>
+        <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}${it.sell ? ` <span class="tag sell">à vendre${+it.value ? ` · ${fmtMoney(+it.value * (+it.qty || 1))}` : ''}</span>` : ''}</div>${it.notes || it.gear ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
       </button>`).join('') || '<div class="empty">Rien pour l’instant.</div>';
     let rig = '';
     if (t.animal) {
@@ -1016,7 +1016,7 @@ function groupItemDialog(k, it) {
         const d = f.dest.value;
         if (d.startsWith('k:')) gApply({ t: 'itemMove', k: k.id, id: it.id, to: d.slice(2) }, `${v.name} déplacé`);
         if (d.startsWith('c:') && gApply({ t: 'itemTake', k: k.id, id: it.id, who: c.name }, `${v.name} est dans ton sac`)) {
-          c.items.push({ id: R.uid(), name: v.name, qty: v.qty, weight: v.weight, notes: v.notes, worn: false });
+          c.items.push({ id: R.uid(), name: v.name, qty: v.qty, weight: v.weight, notes: v.notes, worn: false, ...(it.gear ? { gear: it.gear } : {}) });
           commit();
         }
       } }],
@@ -1273,7 +1273,7 @@ function viewSac(c) {
     <div class="step"><button data-act="money" data-k="${k}" data-d="-1">−</button>${bind(`money.${k}`, c.money[k], 'number')}<button data-act="money" data-k="${k}" data-d="1">+</button></div></div>`;
   const items = c.items.map((it, i) => `<button class="list-item ${it.worn ? 'worn' : ''}" data-act="editItem" data-i="${i}">
       <span class="badge soft" title="Encombrement">${it.worn ? '—' : (+it.weight || 0) * (+it.qty || 1)}</span>
-      <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}</div>${it.notes ? `<div class="li-sub">${esc(it.notes)}</div>` : ''}</span>
+      <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
     </button>`).join('') || '<div class="empty">Sac vide.</div>';
   const weapons = c.weapons.map((w, i) => {
     const sk = c.skills.find((s) => s.id === w.skill);
@@ -2973,13 +2973,38 @@ function giveTo(c, dest, moved) {
     return !!to && gApply({ t: 'g:give', gift: { id: R.uid(), from: c.id, fromName: c.name, to: cid, toName: to.name, item: moved, at: Date.now() } }, `🎁 ${moved.name} donné à ${to.name}`);
   }
   const k = G().carriers.find((x) => x.id === dest); if (!k) return false;
-  const { gear, ...plain } = moved;
-  const notes = [plain.notes, gear ? gearSummary(gear) : ''].filter(Boolean).join(' · ');
-  return gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...plain, notes } }, isPerso(k) ? `🎁 ${moved.name} donné à ${k.name}` : `${moved.name} rangé : ${k.name}`);
+  return gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...moved } }, isPerso(k) ? `🎁 ${moved.name} donné à ${k.name}` : `${moved.name} rangé : ${k.name}`);
 }
 const gearSummary = (g) => (g.kind === 'w' ? [g.data.damage && `dégâts ${g.data.damage}`, g.data.durability && `solidité ${g.data.durability}`, g.data.features].filter(Boolean).join(', ')
   : [`armure ${g.data.rating || 0}`, g.data.banes && `désavantage : ${g.data.banes}`].filter(Boolean).join(', '));
-// Champ « Donner à… » des armes et armures (rangée sur une monture, elle devient un objet avec ses caractéristiques en note)
+const gearTag = (it) => (it.gear ? ` <span class="tag gear">${it.gear.kind === 'w' ? '⚔️ arme' : it.gear.kind === 'armor' ? '🛡️ armure' : '🪖 casque'}</span>` : '');
+// Arme ou armure reconnue : caractéristiques gardées, ou trouvées dans la liste du livre par le nom
+function gearOf(it) {
+  if (it.gear) return it.gear;
+  const w = libWeapon(it.name); if (w) return { kind: 'w', data: w };
+  const a = L.ARMORS.find((x) => x.name === it.name); if (a) return { kind: a.slot, data: libArmor(a.name) };
+  return null;
+}
+// Objet du sac pour une arme ou une armure qu'on retire (garde ses caractéristiques pour la rééquiper)
+const gearItem = (kind, data) => ({ name: data.name || (kind === 'w' ? 'Arme' : kind === 'armor' ? 'Armure' : 'Casque'), qty: 1, weight: 1, notes: '', worn: false, gear: { kind, data: { ...data } } });
+const SLOT_LABEL = { armor: 'armure', helmet: 'casque' };
+// Équiper un objet du sac : arme dans la liste des armes, armure ou casque porté (l'ancien retourne dans le sac)
+function equipItem(c, i, g, edit) {
+  const it = c.items[i]; if (!it) return;
+  if (+it.qty > 1) it.qty -= 1; else c.items.splice(i, 1);
+  if (g.kind === 'w') {
+    c.weapons.push({ name: it.name, skill: 'epees', damage: 'D8', bonus: 'FOR', range: '2', durability: '', grip: '1 main', features: '', strReq: 0, broken: false, ...g.data });
+    commit(); toast(`⚔️ ${it.name} équipé`);
+    if (edit) setTimeout(() => editWeapon(c.weapons.length - 1));
+  } else {
+    const old = c[g.kind];
+    if (old?.name) c.items.push(gearItem(g.kind, old));
+    c[g.kind] = { name: it.name, rating: 0, banes: '', ...g.data };
+    commit(); toast(`🛡️ ${it.name} porté${old?.name ? ` (${old.name} rangé dans le sac)` : ''}`);
+    if (edit) setTimeout(() => A.editArmor({ dataset: { k: g.kind } }));
+  }
+}
+// Champ « Donner à… » des armes et armures
 const giveField = (c) => (C()?.stub || ui.guest || ui.mjView ? '' : (() => { const t = giveTargets(c); return t.length ? F.select('dest', 'Donner ou ranger', '', [['', '— Garder —'], ...t], 'full') : ''; })());
 
 // Chaque appareil annonce au groupe ses personnages (nom, joueur), pour qu'on puisse leur donner des objets
@@ -3000,10 +3025,8 @@ function receiveGifts() {
   for (const x of [...(G().gifts || [])]) {
     const ch = store.list().find((y) => y.id === x.to); if (!ch) continue;
     try { group.apply({ t: 'g:recv', id: x.id }, ch.name); } catch { continue; }
-    const gear = x.item.gear; let where = 'son sac';
-    if (gear?.kind === 'w') { ch.weapons.push({ ...gear.data }); where = 'ses armes'; }
-    else if (gear && !ch[gear.kind]?.name) { ch[gear.kind] = { ...gear.data }; where = gear.kind === 'armor' ? 'son armure (portée)' : 'son casque (porté)'; }
-    else ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: [x.item.notes, gear ? gearSummary(gear) : ''].filter(Boolean).join(' · '), worn: false });
+    const gear = x.item.gear; const where = 'son sac';
+    ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: x.item.notes || '', worn: false, ...(gear ? { gear } : {}) });
     ch.updatedAt = Date.now(); store.save();
     toast(x.back ? `↩ ${x.item.name} revient à ${ch.name} (don annulé, dans ${where})` : `🎁 ${ch.name} reçoit ${x.item.name}${+x.item.qty > 1 ? ` ×${x.item.qty}` : ''} de ${x.fromName} (dans ${where})`);
     n++;
@@ -3452,7 +3475,8 @@ function editWeapon(i) {
     </div>
     <p class="small muted">FOR inférieure au minimum : désavantage à l’attaque et à la parade ; moins de la moitié : arme inutilisable.</p>`,
     actions: [
-      ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); commit(); } }, 'spacer'] : []),
+      ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); commit(); } }, 'spacer',
+        ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); c.items.push(gearItem('w', w)); commit(); toast(`${w.name || 'Arme'} rangé dans le sac`); } }])] : []),
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         Object.assign(w, { name: f.name.value.trim() || 'Arme', skill: f.skill.value, damage: f.damage.value.trim(), bonus: f.bonus.value, strReq: num(f.strReq.value), grip: f.grip.value, range: f.range.value.trim(), durability: f.durability.value.trim(), features: f.features.value.trim(), broken: f.broken.checked });
@@ -3567,6 +3591,12 @@ function editItem(i) {
     </div>`,
     actions: [
       ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.items.splice(i, 1); commit(); } }, 'spacer'] : []),
+      ...(i >= 0 && !C().stub ? (() => {
+        const g = gearOf(it);
+        if (g) return [{ label: g.kind === 'w' ? '⚔️ Équiper' : '🛡️ Porter', cls: 'ghost', onClick: () => { equipItem(c, i, g, false); } }];
+        return [{ label: '⚔️ C’est une arme', cls: 'ghost', onClick: () => { equipItem(c, i, { kind: 'w', data: { name: it.name } }, true); } },
+          { label: '🛡️ Armure…', cls: 'ghost', onClick: () => { setTimeout(() => armorKindDialog(c, i)); } }];
+      })() : []),
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         const price = f._price ? f._price() : 0;
@@ -3578,13 +3608,23 @@ function editItem(i) {
         if (i < 0) c.items.push(it);
         if (f.dest?.value) {
           const n = clamp(f.destQty ? num(f.destQty.value) : it.qty, 1, it.qty);
-          const ok = giveTo(c, f.dest.value, { name: it.name, qty: n, weight: it.weight, notes: it.notes });
+          const ok = giveTo(c, f.dest.value, { name: it.name, qty: n, weight: it.weight, notes: it.notes, ...(it.gear ? { gear: it.gear } : {}) });
           if (ok) { if (n < it.qty) it.qty -= n; else c.items.splice(i, 1); }
         }
         commit();
       } },
     ],
     onOpen: (f) => { if (f.lib) f._price = wireGearPicker(f, (t) => `Acheter pour ${fmtMoney(t)} avec ma bourse (j’ai ${fmtMoney(totalCopper(c.money))})`); },
+  });
+}
+
+// Objet inconnu porté comme armure : armure ou casque ?
+function armorKindDialog(c, i) {
+  const it = c.items[i]; if (!it) return;
+  openDialog({
+    title: it.name,
+    body: `<p>Porter <b>${esc(it.name)}</b> comme :</p><p class="small muted">Tu pourras ensuite donner sa valeur d’armure.${c.armor?.name || c.helmet?.name ? ' Ce que tu portes déjà à cette place retourne dans ton sac.' : ''}</p>`,
+    actions: [cancel, { label: '🪖 Casque', onClick: () => { equipItem(c, i, { kind: 'helmet', data: { name: it.name } }, true); } }, { label: '🛡️ Armure', primary: true, onClick: () => { equipItem(c, i, { kind: 'armor', data: { name: it.name } }, true); } }],
   });
 }
 
@@ -4346,7 +4386,8 @@ const A = {
         ${a.name ? giveField(c) : ''}
       </div><p class="small muted">Sépare les compétences par des virgules : le lanceur de dés ajoutera le désavantage automatiquement.</p>`,
       actions: [
-        ...(a.name || a.rating ? [{ label: k === 'armor' ? 'Retirer l’armure' : 'Retirer le casque', cls: 'ghost', onClick: () => { Object.assign(a, { name: '', rating: 0, banes: '' }); commit(); } }, 'spacer'] : []),
+        ...(a.name || a.rating ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { Object.assign(a, { name: '', rating: 0, banes: '' }); commit(); } }, 'spacer',
+          ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.items.push(gearItem(k, a)); Object.assign(a, { name: '', rating: 0, banes: '' }); commit(); toast(`${SLOT_LABEL[k]} rangé${k === 'armor' ? 'e' : ''} dans le sac`); } }])] : []),
         cancel, { label: 'Enregistrer', primary: true, onClick: (f) => {
           Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: f.banes.value.trim() });
           if (f.dest?.value && a.name && giveTo(c, f.dest.value, { name: a.name, qty: 1, weight: k === 'armor' ? 2 : 1, notes: '', gear: { kind: k, data: { ...a } } })) Object.assign(a, { name: '', rating: 0, banes: '' });
