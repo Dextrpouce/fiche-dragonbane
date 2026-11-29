@@ -628,7 +628,7 @@ function purseFix(p) {
   ch.updatedAt = Date.now(); store.save();
 }
 // Icône dessinée (cartes) et emoji (listes déroulantes, qui n'affichent que du texte)
-const carrierKind = (k) => (R.CARRIER_TYPES[k.type]?.animal ? 'monture' : k.type === 'coffre' ? 'coffre' : k.type === 'barque' ? 'barque' : k.type === 'chariot' ? 'chariot' : 'charrette');
+const carrierKind = (k) => (R.CARRIER_TYPES[k.type]?.animal ? 'monture' : k.type === 'perso' ? 'perso' : k.type === 'coffre' ? 'coffre' : k.type === 'barque' ? 'barque' : k.type === 'chariot' ? 'chariot' : 'charrette');
 // Dragon et Démon : icônes fournies (icons/dragon.png, icons/demon.png), teintées par la couleur du texte (masque CSS)
 const ddIcon = (k) => `<span class="dd-ico dd-ico-${k}" aria-hidden="true"></span>`;
 // Pictogrammes des transports : icônes de game-icons.net (licence CC BY 3.0 — Skoll, Delapouite, Lorc ; crédits dans le manuel),
@@ -644,8 +644,9 @@ const CARRIER_SVG = {
   autre: 'M230.125 18.156V247h49.313V18.156h-49.313zM78.812 21.438l-16 136.906c48.707 30.112 97.637 47.843 148.625 53.094V33.125c-44.244-1.822-88.46-5.89-132.625-11.688zm349.438.28c-43.398 6.814-86.784 10.647-130.125 11.97v175c46.732-7.458 95.816-24.375 148.438-50.844L428.25 21.72zm-1.938 166.532c-44.474 19.847-87.06 32.836-128.187 38.97V247h37.031v143.188h-37.031v8.718c0 34.41-20.516 56.084-43.25 56.28-22.734.2-43.438-21.34-43.438-56.28v-8.72l-27.656.002h-9.343V247h37.001v-17.188c-43.774-4.164-86.14-16.857-127.687-38.062 5.04 92.69 3.66 185.37-5.063 278.063 117.402 32.047 234.788 31.002 352.188 0-6.853-93.858-9.223-187.706-4.563-281.563zm-233.187 77.438V371.5H316.47V265.687H193.124zm20.47 18.156H296v67.5H213.594v-67.5zm18.686 18.687v30.126h45.032V302.53h-45.03zm-2.155 87.658v8.718c0 28.23 13.32 37.692 24.594 37.594 11.27-.098 24.718-10.018 24.718-37.594v-8.72l-49.313.002z', // Autre : sac, par Lorc
 };
 const carrierSvg = (type) => `<svg class="i gi" viewBox="0 0 512 512" aria-hidden="true"><path d="${CARRIER_SVG[type] || CARRIER_SVG.autre}"/></svg>`;
-const carrierIcon = (k) => carrierSvg(k.type);
-const carrierEmoji = (k) => ({ monture: '🐴', coffre: '🧰', barque: '🛶' })[carrierKind(k)] || '🛞';
+const carrierIcon = (k) => (k.type === 'perso' ? '<span class="perso-ico" aria-hidden="true">🧑</span>' : carrierSvg(k.type));
+const carrierEmoji = (k) => ({ monture: '🐴', coffre: '🧰', barque: '🛶', perso: '🧑' })[carrierKind(k)] || '🛞';
+const isPerso = (k) => k?.type === 'perso';
 const pullers = (g, v) => v.pulledBy.map((id) => g.carriers.find((k) => k.id === id)).filter(Boolean);
 const attachedTo = (g, a) => g.carriers.find((v) => v.pulledBy.includes(a.id));
 const fmtWhen = (t) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -668,7 +669,7 @@ function shareCard() {
   return `<section class="card span-all share">
     <div class="share-head"><span class="share-name"><b>${esc(sh.name)}</b><small>Groupe partagé · code <b class="code">${esc(sh.id)}</b></small></span>
       <span class="share-btns"><button class="btn small ghost" data-act="gShareCode">${icon('users')} Inviter</button><button class="btn small ghost" data-act="gLeave">Quitter le groupe</button></span></div>
-    ${members.length ? `<p class="small muted">Membres : ${members.map(esc).join(', ')}</p>` : ''}
+    ${members.length ? `<p class="small muted">Membres : ${members.map(esc).join(', ')}${G().carriers.some(isPerso) ? ` · sans fiche : ${G().carriers.filter(isPerso).map((k) => esc(k.name)).join(', ')}` : ''}</p>` : ''}
     ${status}
     ${C()?.stub && !isMJ() ? `<p class="small">Tu es dans ce groupe <b>sans personnage</b>.<button class="btn small" data-act="gNewHere">${icon('plus')} Créer mon personnage dans ce groupe</button></p>` : ''}
     <div class="mj-share">
@@ -688,7 +689,7 @@ function viewGroupe(c) {
 
   const vehicles = g.carriers.filter((v) => R.CARRIER_TYPES[v.type]?.pulls);
   // Du plus petit au plus grand (capacité, sacoches comprises) ; à égalité, l'ordre d'ajout
-  const carriers = g.carriers.map((k, i) => ({ k, i })).sort((a, b) => R.carrierCapacity(a.k) - R.carrierCapacity(b.k) || a.i - b.i).map(({ k }) => {
+  const carriers = g.carriers.map((k, i) => ({ k, i })).filter(({ k }) => !isPerso(k)).sort((a, b) => R.carrierCapacity(a.k) - R.carrierCapacity(b.k) || a.i - b.i).map(({ k }) => {
     const t = R.CARRIER_TYPES[k.type] || R.CARRIER_TYPES.autre;
     const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
     const items = k.items.map((it) => `<button class="list-item" data-act="gItem" data-k="${k.id}" data-id="${it.id}">
@@ -709,20 +710,32 @@ function viewGroupe(c) {
       const p = pullers(g, k);
       rig = `<p class="small ${p.length < t.pulls ? 'bad' : ''}">${p.length ? `Tiré par : <b>${p.map((a) => esc(a.name)).join(', ')}</b>` : '<b>Personne n’est attelé :</b> choisis un harnais sur une monture.'}${p.length && p.length < t.pulls ? ` (il en faut ${t.pulls})` : ''}</p>`;
     }
-    return `<section class="card carrier">
-      <div class="carrier-head"><span class="carrier-ico">${carrierIcon(k)}</span><span class="carrier-name"><b>${esc(k.name)}</b><small>${esc(t.name)}${t.people ? ` · ${t.people} passagers` : ''}</small></span>
+    return carrierCard(k, t, cap, load, rig, items);
+  }).join('');
+  const persos = g.carriers.filter(isPerso).map((k) => {
+    const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
+    const items = k.items.map((it) => `<button class="list-item" data-act="gItem" data-k="${k.id}" data-id="${it.id}">
+        <span class="badge soft" title="Encombrement">${+((+it.weight || 0) * (+it.qty || 1)).toFixed(2)}</span>
+        <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${it.sell ? ` <span class="tag sell">à vendre</span>` : ''}</div>${it.notes ? `<div class="li-sub">${esc(it.notes)}</div>` : ''}</span>
+      </button>`).join('') || '<div class="empty">Rien pour l’instant.</div>';
+    return carrierCard(k, R.CARRIER_TYPES.perso, cap, load, '', items);
+  }).join('');
+  function carrierCard(k, t, cap, load, rig, items) {
+    const sub = isPerso(k) ? [k.role, k.player ? `joué par ${k.player}` : ''].filter(Boolean).join(' · ') || 'Personnage sans fiche' : `${t.name}${t.people ? ` · ${t.people} passagers` : ''}`;
+    return `<section class="card carrier${isPerso(k) ? ' perso' : ''}">
+      <div class="carrier-head"><span class="carrier-ico">${carrierIcon(k)}</span><span class="carrier-name"><b>${esc(k.name)}</b><small>${esc(sub)}</small></span>
         <button class="icon-btn small" data-act="gEditCarrier" data-k="${k.id}" aria-label="Modifier">${icon('edit')}</button></div>
       ${k.notes ? `<p class="small muted carrier-notes">${esc(k.notes)}</p>` : ''}
       <div class="enc ${load > cap ? 'over' : ''}"><b>${+load.toFixed(2)}</b> / ${cap}</div>
       <div class="bar"><i style="width:${cap ? clamp(load / cap * 100, 0, 100) : 0}%"></i></div>
       ${load > cap ? '<p class="small bad">Surchargé !</p>' : ''}
       ${rig}
-      <h3>Chargement</h3>
+      <h3>${isPerso(k) ? 'Matériel' : 'Chargement'}</h3>
       ${items}
       <form class="quick-add" data-form="gItem" data-k="${k.id}"><input name="item" placeholder="Ajouter (ex. Tente, Rations ×4…)"><button class="btn small" type="submit">${icon('plus')}</button></form>
       <div class="add-row"><button class="btn ghost small" data-act="gAddItem" data-k="${k.id}">${icon('bag')} Choisir dans la liste de matériel</button></div>
     </section>`;
-  }).join('');
+  }
 
   return `<div class="grid two groupe">
     <section class="card span-all">
@@ -735,6 +748,12 @@ function viewGroupe(c) {
       <div class="add-row"><button class="btn ghost small" data-act="gAddCarrier">${icon('plus')} Ajouter une monture, un véhicule ou un coffre</button></div>
       <p class="small muted hint">Âne : 10 · cheval : 10 (plus son cavalier) · charrette : 50, tirée par un âne ou un cheval · chariot : 100, tiré par deux. Chaque sacoche de selle ajoute 2 à une monture.</p>
     </section>
+    <section class="card span-all persos-head">
+      <h2>🧑 Personnages sans fiche</h2>
+      <p class="small muted">Pour les joueurs qui ne tiennent pas leur fiche dans l’appli : le groupe garde leur matériel, et on peut leur acheter des objets avec la caisse.</p>
+      <div class="add-row"><button class="btn ghost small" data-act="gAddPerso">${icon('plus')} Ajouter un personnage sans fiche</button></div>
+    </section>
+    ${persos}
     ${saleCard(g)}
     ${shareCard()}
     <div class="span-all hist-link"><button class="btn ghost small" data-act="history">${icon('history')} Historique des modifications</button></div>
@@ -1005,13 +1024,43 @@ function groupItemDialog(k, it) {
   });
 }
 
+// Personnage sans fiche : rangé comme un « porteur » du groupe (matériel, achats, ventes, historique)
+function groupPersoDialog(k) {
+  const isNew = !k;
+  const cur = k || { name: '', player: '', role: '', capacity: R.CARRIER_TYPES.perso.capacity, notes: '' };
+  openDialog({
+    title: isNew ? 'Personnage sans fiche' : cur.name,
+    body: `<p class="small muted">Son joueur ne tient pas sa fiche dans l’appli. Le groupe note ici son matériel ; les achats du groupe pour lui y arrivent.</p>
+      <div class="fields">
+      ${F.text('name', 'Nom du personnage', cur.name, 'full', 'autofocus')}
+      ${F.text('player', 'Joueur', cur.player || '', '', 'placeholder="Prénom"')}
+      ${F.text('role', 'Peuple, métier', cur.role || '', '', 'placeholder="Nain, forgeron"')}
+      ${F.num('capacity', 'Encombrement max (FOR ÷ 2, arrondi au sup.)', cur.capacity)}
+      ${F.area('notes', 'Notes (PV, armure, ce qu’il faut savoir…)', cur.notes || '')}
+    </div>`,
+    actions: [
+      ...(!isNew ? [{ label: icon('trash'), cls: 'ghost', onClick: () => {
+        if (!confirm(`Retirer ${k.name} du groupe${k.items.length ? ` avec ses ${k.items.length} objet(s)` : ''} ? (annulable dans l’historique)`)) return false;
+        gApply({ t: 'carrierDel', id: k.id });
+      } }, 'spacer'] : []),
+      cancel,
+      { label: 'Enregistrer', primary: true, onClick: (f) => {
+        const name = f.name.value.trim(); if (!name) { toast('Donne un nom'); return false; }
+        const v = { name, player: f.player.value.trim(), role: f.role.value.trim(), capacity: num(f.capacity.value), notes: f.notes.value.trim() };
+        if (isNew) return gApply({ t: 'carrierAdd', carrier: { ...R.newCarrier('perso'), ...v } }, `${name} ajouté au groupe`) && undefined;
+        return gApply({ t: 'carrierEdit', id: k.id, v }) && undefined;
+      } },
+    ],
+  });
+}
 function groupCarrierDialog(k) {
+  if (isPerso(k)) return groupPersoDialog(k);
   const isNew = !k;
   const cur = k || { type: 'ane', name: '', capacity: R.CARRIER_TYPES.ane.capacity, notes: '' };
   openDialog({
     title: isNew ? 'Nouveau transport' : cur.name,
     body: `<div class="fields">
-      ${F.select('type', 'Type', cur.type, Object.entries(R.CARRIER_TYPES).map(([key, t]) => [key, `${t.name}${t.capacity ? ` (${t.capacity})` : ''}`]))}
+      ${F.select('type', 'Type', cur.type, Object.entries(R.CARRIER_TYPES).filter(([key]) => key !== 'perso').map(([key, t]) => [key, `${t.name}${t.capacity ? ` (${t.capacity})` : ''}`]))}
       ${F.text('name', 'Nom', cur.name, '', 'placeholder="Ex. Caramel"')}
       ${F.num('capacity', 'Capacité de base', cur.capacity)}
       ${F.area('notes', 'Notes (déplacement, PV, compétences…)', cur.notes)}
@@ -2804,17 +2853,22 @@ function requestsCard(g) {
     <h2>🛒 Demandes d’achat</h2>
     ${toPay ? `<div class="req-budget"><span class="ok">✔ Payable maintenant : <b>${okList.length}</b>${okList.length ? ` (${fmtMoney(sum(okList))})` : ''}</span>${koList.length ? `<span class="ko">💸 Pas les moyens pour l’instant : <b>${koList.length}</b> · il manque ${fmtMoney(toPay - caisse)} pour tout</span>` : ''}<span class="muted">caisse ${fmtMoney(caisse)}</span></div>` : ''}
     ${dem.length > 1 ? `<p class="small muted">Les chiffres 1, 2, 3… donnent l’ordre d’achat des demandes : ▲▼ pour le changer${ranked ? ` · <button class="linkish" data-act="reqUnrank">revenir au classement par votes</button>` : ' (par défaut : par votes)'}.</p>` : ''}
-    ${open.map(row).join('') || '<p class="empty">Aucune demande. Chaque joueur peut envoyer une ligne de sa liste de courses (onglet Sac), ou ajoute ici un achat pour le groupe.</p>'}
+    ${open.map(row).join('') || '<p class="empty">Aucune demande. Chaque joueur peut envoyer une ligne de sa liste de courses (onglet Sac), ou ajoute ici un achat pour le groupe ou pour un personnage sans fiche.</p>'}
     ${toPay ? `<p class="small muted">À prévoir en tout : <b>${fmtMoney(toPay)}</b> · caisse : ${fmtMoney(caisse)}</p>` : ''}
-    <div class="add-row"><button class="btn ghost small" data-act="reqNew">${icon('plus')} Demande pour le groupe</button></div>
-    ${bought.length ? `<details class="req-done"><summary class="small">Derniers achats (${bought.length})</summary>${bought.map((r) => `<p class="small">✓ ${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''} · ${r.forName ? `pour ${esc(r.forName)}${r.delivered ? '' : ' <span class="muted">(arrivera dans sa fiche à la prochaine ouverture de son appli)</span>'}` : 'groupe'} · ${fmtMoney((+r.spent || 0) + (+r.paid || 0))}${r.boughtAt ? ` · ${fmtDate(r.boughtAt)}` : ''}</p>`).join('')}</details>` : ''}
+    <div class="add-row"><button class="btn ghost small" data-act="reqNew">${icon('plus')} ${G().carriers.some(isPerso) ? 'Nouvelle demande' : 'Demande pour le groupe'}</button></div>
+    ${bought.length ? `<details class="req-done"><summary class="small">Derniers achats (${bought.length})</summary>${bought.map((r) => `<p class="small">✓ ${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''} · ${r.forName ? `pour ${esc(r.forName)}${r.delivered || !r.forId ? '' : ' <span class="muted">(arrivera dans sa fiche à la prochaine ouverture de son appli)</span>'}` : 'groupe'} · ${fmtMoney((+r.spent || 0) + (+r.paid || 0))}${r.boughtAt ? ` · ${fmtDate(r.boughtAt)}` : ''}</p>`).join('')}</details>` : ''}
   </section>`;
 }
 function reqNewDialog() {
+  const persos = G().carriers.filter(isPerso);
   shopItemDialog({
-    it: {}, title: 'Demande pour le groupe', saveLabel: 'Envoyer',
-    extra: '<p class="small muted">Matériel commun (tente, chariot, provisions…) : une fois acheté, il est rangé sur une monture ou un véhicule du groupe.</p>',
-    onSave: (v) => gApply({ t: 'r:add', req: { id: R.uid(), ...v, forId: null, forName: '', by: author(), at: Date.now(), status: 'demande', paid: 0, votes: { [voterKey()]: { v: 1, name: voterName() } } } }, `Demande ajoutée : ${v.name}`) && undefined,
+    it: {}, title: 'Nouvelle demande d’achat', saveLabel: 'Envoyer',
+    extra: `${persos.length ? `<div class="fields">${F.select('forK', 'Pour', '', [['', '👥 Le groupe (matériel commun)'], ...persos.map((k) => [k.id, `🧑 ${k.name} (sans fiche)`])], 'full')}</div>` : ''}
+      <p class="small muted">Matériel commun (tente, chariot, provisions…) : une fois acheté, il est rangé sur une monture ou un véhicule du groupe.${persos.length ? ' Pour un personnage sans fiche, il arrive dans son matériel (onglet Groupe).' : ''}</p>`,
+    onSave: (v, f) => {
+      const k = persos.find((x) => x.id === f.forK?.value);
+      return gApply({ t: 'r:add', req: { id: R.uid(), ...v, forId: null, forName: k ? k.name : '', forK: k ? k.id : '', by: author(), at: Date.now(), status: 'demande', paid: 0, votes: { [voterKey()]: { v: 1, name: voterName() } } } }, `Demande ajoutée : ${v.name}`) && undefined;
+    },
   });
 }
 function reqDialog(r) {
@@ -2835,7 +2889,7 @@ function reqDialog(r) {
   const buy = r.status === 'demande' || r.status === 'commande' || r.status === 'prete' ? [{ label: `${icon('check')} ${r.status === 'demande' ? 'Acheter' : 'Récupérer'}`, primary: true, onClick: () => { setTimeout(() => reqBuyDialog(r)); } }] : [closeBtn];
   openDialog({
     title: `${r.name}${+r.qty > 1 ? ` ×${r.qty}` : ''}`,
-    body: `<p>${reqBadge(r)} ${r.forName ? `pour <b>${esc(r.forName)}</b> (rangé dans ${reqDest(r)})` : 'pour le <b>groupe</b>'}</p>
+    body: `<p>${reqBadge(r)} ${r.forK ? `pour <b>${esc(r.forName)}</b> (personnage sans fiche : noté dans son matériel)` : r.forName ? `pour <b>${esc(r.forName)}</b> (rangé dans ${reqDest(r)})` : 'pour le <b>groupe</b>'}</p>
       <p class="small">${r.status === 'commande' || r.status === 'prete' ? 'Prix convenu' : `Prix : ${fmtMoney(+r.price || 0)} pièce · total`} <b>${fmtMoney(cost)}</b>${+r.paid ? ` · avances versées ${fmtMoney(+r.paid)} · <b>reste ${fmtMoney(rest)}</b>` : ''}</p>
       ${r.where ? `<p class="small">Où : ${esc(r.where)}</p>` : ''}${r.eta ? `<p class="small">Prêt : ${esc(r.eta)}</p>` : ''}${r.notes ? `<p class="small muted">${esc(r.notes)}</p>` : ''}
       <p class="small">👍 ${ups.length ? esc(ups.join(', ')) : 'personne'} · 👎 ${downs.length ? esc(downs.join(', ')) : 'personne'}</p>
@@ -2875,7 +2929,9 @@ function reqPayDialog(r) {
 function reqBuyDialog(r) {
   const g = G(); const cost = Math.max(0, reqCost(r) - (+r.paid || 0));
   const own = r.forId && store.list().some((x) => x.id === r.forId);
-  const dest = r.forId ? `<p class="small">Sera rangé dans ${reqDest(r)} de <b>${esc(r.forName)}</b>${own ? '' : ', dès que son joueur ouvrira l’appli'}.</p>`
+  const pk = r.forK && g.carriers.find((x) => x.id === r.forK);
+  const dest = pk ? `<p class="small">Sera noté dans le matériel de <b>${esc(pk.name)}</b> (personnage sans fiche, onglet Groupe).</p>`
+    : r.forId ? `<p class="small">Sera rangé dans ${reqDest(r)} de <b>${esc(r.forName)}</b>${own ? '' : ', dès que son joueur ouvrira l’appli'}.</p>`
     : g.carriers.length ? `<div class="fields">${F.select('k', 'Ranger dans', g.carriers[0].id, [...g.carriers.map((k) => [k.id, `${carrierEmoji(k)} ${k.name}`]), ['', '— Nulle part (service, consommé…) —']], 'full')}</div>`
     : '<p class="small muted">Le groupe n’a ni monture, ni véhicule, ni coffre : l’achat ne sera rangé nulle part.</p>';
   openDialog({
@@ -2883,7 +2939,7 @@ function reqBuyDialog(r) {
     body: `<p>Payé par la caisse : <b>${fmtMoney(cost)}</b>${+r.paid ? ` <span class="muted">(avances déjà versées : ${fmtMoney(+r.paid)})</span>` : ''}</p>
       <p class="small ${cost > totalCopper(g.money) ? 'bad' : 'muted'}">La caisse contient ${fmtMoney(totalCopper(g.money))}.</p>${dest}`,
     actions: [cancel, { label: `${icon('check')} Payer ${fmtMoney(cost)}`, primary: true, onClick: (f) => {
-      if (!gApply({ t: 'r:buy', id: r.id, k: f.k?.value || '', date: Date.now() }, `${r.name} acheté${cost ? ` : −${fmtMoney(cost)}` : ''}`)) return false;
+      if (!gApply({ t: 'r:buy', id: r.id, k: pk ? pk.id : f.k?.value || '', date: Date.now() }, `${r.name} acheté${cost ? ` : −${fmtMoney(cost)}` : ''}`)) return false;
       deliverPurchases();
     } }],
   });
@@ -4202,6 +4258,7 @@ const A = {
   gAcct(el) { const a = G().accounts.find((x) => x.id === el.dataset.id); if (a) groupAccountMoveDialog(a, el.dataset.m); },
   gEditAcct(el) { const id = el.dataset.id; groupAccountDialog(id ? G().accounts.find((x) => x.id === id) : null); },
   gAddCarrier() { groupCarrierDialog(null); },
+  gAddPerso() { groupPersoDialog(null); },
   editArmor(el) {
     const c = C(); const k = el.dataset.k; const a = c[k];
     const opts = L.ARMORS.map((x, n) => [n, x]).filter(([, x]) => x.slot === k).map(([n, x]) => [n, `${x.name} — ${x.rating} · ${x.cost}`]);

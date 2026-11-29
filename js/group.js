@@ -181,10 +181,10 @@ function applyOp0(s, op) {
         const cost = Math.max(0, (r.status === 'commande' || r.status === 'prete' ? n(r.total) : n(r.price) * (n(r.qty) || 1)) - n(r.paid));
         if (cost) take(s.money, cost);
         let dest = '';
-        if (!r.forId && op.k) {
-          const k = car(op.k); const itemId = uid();
+        if (!r.forId && (op.k || r.forK)) {
+          const k = car(op.k || r.forK); const itemId = uid();
           k.items.push({ id: itemId, name: r.name, qty: n(r.qty) || 1, weight: n(r.weight), notes: r.notes || '' });
-          r.placed = { k: k.id, id: itemId }; dest = ` → ${k.name}`;
+          r.placed = { k: k.id, id: itemId }; if (!r.forK) dest = ` → ${k.name}`;
         }
         const prev = r.status; r.status = 'achetee'; r.boughtAt = op.date || Date.now(); r.spent = cost; r.prev = prev;
         // On garde les 30 derniers achats pour l'affichage

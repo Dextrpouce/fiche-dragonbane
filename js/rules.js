@@ -362,6 +362,8 @@ export const CARRIER_TYPES = {
   barque: { name: 'Barque', capacity: 50, people: 4, note: 'Quatre passagers.' },
   coffre: { name: 'Coffre', capacity: 20, note: 'Contenant (armure 5, 25 points de dégâts).' },
   autre: { name: 'Autre', capacity: 10 },
+  // Personnage d'un joueur qui ne tient pas sa fiche dans l'appli : le groupe garde son matériel
+  perso: { name: 'Personnage sans fiche', capacity: 7, person: true, note: 'Encombrement : FOR ÷ 2, arrondi au supérieur.' },
 };
 export const newCarrier = (type, name) => ({ id: uid(), type, name: name || CARRIER_TYPES[type]?.name || 'Transport', capacity: CARRIER_TYPES[type]?.capacity ?? 10, saddlebags: 0, harness: false, pulledBy: [], items: [], notes: '' });
 export function newGroup() {

@@ -974,3 +974,7 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .req-budget .ok { color: #3d6e3a; }
 .req-budget .ko { color: var(--red); }
 .linkish { font: inherit; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Personnages sans fiche */
+.perso-ico { font-size: 30px; line-height: 1; }
+.persos-head h2 { margin-bottom: 4px; }
