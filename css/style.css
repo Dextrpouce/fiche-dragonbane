@@ -1035,3 +1035,10 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .invite .dlg-actions .linkish { color: #6b4f24; min-height: 44px; padding: 0 6px; }
 .chip.pin-add { border-style: dashed; }
 .chip.pin-add.on { background: rgba(200, 150, 40, .25); border-style: solid; }
+
+/* Objets magiques et bonus d’armure par type de dégâts */
+.tag.magic { background: rgba(120, 70, 170, .16); color: #5b2f86; }
+.magic-mark { color: #6b3a9a; font-size: .85em; }
+.skill .sn .magic-mark { font-size: 11px; font-weight: 600; }
+.magic-sum { color: #5b2f86; margin: 2px 0; }
+.vs-title { margin: 6px 0 0; font-weight: 600; }

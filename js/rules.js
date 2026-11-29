@@ -97,6 +97,9 @@ export const KINS = [
   { key: 'loup', name: 'Homme-loup', move: 12, abilities: [['Instinct de chasseur', '3']] },
   { key: 'autre', name: 'Autre', move: 10, abilities: [] },
 ];
+// Ordre alphabétique dans les listes de choix, « Autre » en dernier
+export const byName = (a, b) => (a.key === 'autre') - (b.key === 'autre') || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
+KINS.sort(byName);
 export const KIN = Object.fromEntries(KINS.map((k) => [k.key, k]));
 
 // ----- Professions -----
@@ -113,6 +116,7 @@ export const PROFESSIONS = [
   { key: 'voleur', name: 'Voleur', attr: 'AGI', ability: 'Poignarder', skills: ['acrobatie', 'vigilance', 'bluff', 'esquive', 'couteaux', 'escamotage', 'discretion', 'fouille'] },
   { key: 'autre', name: 'Autre', attr: '', ability: '', skills: [] },
 ];
+PROFESSIONS.sort(byName);
 export const PROF = Object.fromEntries(PROFESSIONS.map((p) => [p.key, p]));
 
 // Écoles de magie du Mage : compétence d'école + compétences proposées
@@ -203,6 +207,7 @@ export const KIN_ABILITIES = [
   H('Pattes palmées', 'Canardin', '', false, 'Avantage en Natation ; pleine vitesse dans et sous l’eau.'),
   H('Instinct de chasseur', 'Homme-loup', '3', true, 'Désigne une proie (action) et suis sa piste un jour ; 1 PVol de plus pour un avantage à une attaque contre elle.'),
 ];
+HEROIC.sort(byName);
 export const findHeroic = (name) => HEROIC.find((h) => norm(h.name) === norm(name)) || null;
 // Effet et repère combat d'une capacité du personnage (capacité héroïque ou innée)
 export const abilityInfo = (name) => findHeroic(name) || KIN_ABILITIES.find((h) => norm(h.name) === norm(name)) || null;
@@ -287,8 +292,40 @@ export const profName = (c) => {
   return c.profession === 'mage' && SCHOOLS[c.school] ? `${p} ${SCHOOLS[c.school].name.toLowerCase()}` : p;
 };
 
-export const maxHP = (c) => (+c.attrs.CON || 0) + (+c.hp.bonus || 0);
-export const maxWP = (c) => (+c.attrs.VOL || 0) + (+c.wp.bonus || 0);
+// ----- Objets magiques -----
+// magic : { effect, boons (compétences avec avantage, séparées par des virgules), skills (« Esquive +2, Arcs +1 »),
+//           hp, wp, armor (bonus aux maximums / à l'armure), dmg (arme : « D4 », « +2 »), on (objet du sac : effet actif) }
+// Rangé dans l'objet lui-même : arme (w.magic), armure / casque (a.magic), objet du sac (it.magic, ou it.gear.data.magic).
+// Actif quand l'arme est à portée de main, l'armure portée, ou l'objet du sac marqué actif.
+export function activeMagic(c) {
+  const out = [];
+  (c.weapons || []).forEach((w) => { if (w.magic) out.push({ src: w.name || 'Arme', m: w.magic }); });
+  ['armor', 'helmet'].forEach((k) => { const a = c[k]; if (a?.magic && (a.name || a.rating)) out.push({ src: a.name || 'Armure', m: a.magic }); });
+  (c.items || []).forEach((it) => { if (!it.gear && it.magic && it.magic.on !== false) out.push({ src: it.name || 'Objet', m: it.magic }); });
+  return out;
+}
+const magicSum = (c, k) => activeMagic(c).reduce((n, x) => n + (+x.m[k] || 0), 0);
+const splitList = (txt) => (txt || '').split(/[,;]/).map(norm).filter(Boolean);
+// « Esquive +2, Arcs -1 » → [{ name: 'esquive', n: 2 }, …]
+export const parseSkillMods = (txt) => (txt || '').split(/[,;]/).map((s) => s.trim().match(/^(.+?)\s*([+\-−])\s*(\d+)$/)).filter(Boolean)
+  .map((m) => ({ name: norm(m[1]), n: (m[2] === '+' ? 1 : -1) * +m[3] }));
+// Effet des objets magiques actifs sur une compétence : modificateur et sources d'avantage
+export function magicSkill(c, skill) {
+  const n = norm(skill.name); let mod = 0; const boons = []; const mods = [];
+  for (const { src, m } of activeMagic(c)) {
+    if (splitList(m.boons).includes(n)) boons.push(src);
+    for (const x of parseSkillMods(m.skills)) if (x.name === n) { mod += x.n; mods.push(`${src} ${x.n > 0 ? '+' : ''}${x.n}`); }
+  }
+  return { mod, boons, mods };
+}
+// Armure vide (retirée, rangée, donnée)
+export const emptyArmor = () => ({ name: '', rating: 0, banes: '', vs: {}, magic: null });
+// Bonus d'armure contre un type de dégâts (cotte de mailles +2 contre tranchant…)
+export const DMG_TYPES = [['tranchant', 'Tranchante'], ['perforant', 'Perforante'], ['contondant', 'Contondante']];
+export const vsText = (a) => DMG_TYPES.filter(([k]) => +a?.vs?.[k]).map(([k]) => `${+a.vs[k] > 0 ? '+' : ''}${+a.vs[k]} contre ${k}`).join(', ');
+
+export const maxHP = (c) => (+c.attrs.CON || 0) + (+c.hp.bonus || 0) + magicSum(c, 'hp');
+export const maxWP = (c) => (+c.attrs.VOL || 0) + (+c.wp.bonus || 0) + magicSum(c, 'wp');
 export function movement(c) {
   const base = c.kin === 'autre' ? (+c.kinMove || 10) : (KIN[c.kin]?.move ?? 10);
   return Math.max(0, base + moveMod(c.attrs.AGI));
@@ -304,7 +341,9 @@ export const preparedMax = (c) => baseChance(c.attrs.INT);
 export const hasCondition = (c, attr) => !!c.conditions[attr];
 
 // Total d'armure (armure + casque)
-export const armorTotal = (c) => (+c.armor.rating || 0) + (+c.helmet.rating || 0);
+export const armorTotal = (c) => (+c.armor.rating || 0) + (+c.helmet.rating || 0) + magicSum(c, 'armor');
+// Armure contre une attaque d'un type donné (tranchant, perforant, contondant)
+export const armorVs = (c, type) => armorTotal(c) + (+c.armor.vs?.[type] || 0) + (+c.helmet.vs?.[type] || 0);
 
 // Désavantages imposés par l'armure/le casque à une compétence (liste séparée par des virgules)
 export function armorBanes(c, skill) {

@@ -126,6 +126,10 @@ const F = {
   check: (name, label, on, cls = '') => `<label class="check ${cls}"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span>${label}</span></label>`,
 };
 
+// Options [valeur, libellé] triées par ordre alphabétique (accents et majuscules ignorés ; les emojis de tête aussi)
+const azKey = (o) => String(Array.isArray(o) ? o[1] : o).replace(/^[^\p{L}\p{N}]+/u, '');
+const az = (opts) => [...opts].sort((a, b) => azKey(a).localeCompare(azKey(b), 'fr', { sensitivity: 'base', numeric: true }));
+
 // Champ lié directement au personnage (enregistré à la frappe)
 const bind = (path, val, type = 'text', attrs = '') => type === 'area'
   ? `<textarea data-bind="${path}" ${attrs}>${esc(val)}</textarea>`
@@ -476,10 +480,11 @@ function viewFiche(c) {
 function skillRow(c, s) {
   const cond = c.conditions[s.attr];
   const banes = R.armorBanes(c, s);
+  const mg = R.magicSkill(c, s);
   const max = s.value >= 18;
   return `<button class="skill ${s.trained ? 'trained' : ''} ${s.mark ? 'marked' : ''}" data-act="skill" data-id="${s.id}">
     <span class="sdot">${s.trained ? '●' : ''}</span>
-    <span class="sn">${esc(s.name)}${banes.length ? ` <small class="bane" title="Désavantage : ${esc(banes.join(', '))}">▼</small>` : ''}</span>
+    <span class="sn">${esc(s.name)}${banes.length ? ` <small class="bane" title="Désavantage : ${esc(banes.join(', '))}">▼</small>` : ''}${mg.boons.length || mg.mod ? ` <small class="magic-mark" title="✨ ${esc([...mg.boons.map((n) => `avantage (${n})`), ...mg.mods].join(', '))}">✨${mg.mod ? sgn(mg.mod) : ''}</small>` : ''}</span>
     <span class="sa ${cond ? 'cond' : ''}" title="${cond ? `${R.ATTR[s.attr].cond} : désavantage` : ''}">${s.attr}</span>
     <span class="sv ${max ? 'max' : ''}">${s.value}</span>
     ${max && !s.mark ? '<span class="smark"></span>' : `<span class="smark ${s.mark ? 'on' : ''}" data-act="markSkill" data-id="${s.id}" title="${s.mark ? 'Cochée pour l’amélioration' : 'Cocher après un Dragon ou un Démon'}">${s.mark ? '✦' : '✧'}</span>`}
@@ -521,16 +526,17 @@ function viewCombat(c) {
     const sk = c.skills.find((s) => s.id === w.skill);
     const bonus = w.bonus ? R.damageBonus(c.attrs[w.bonus]) : '';
     return `<div class="weapon ${w.broken ? 'broken' : ''}">
-      <div class="w-head"><b>${esc(w.name || 'Arme')}</b>${w.broken ? ' <span class="tag bad">brisée</span>' : ''}</div>
+      <div class="w-head"><b>${esc(w.name || 'Arme')}</b>${magicMark(w.magic)}${w.broken ? ' <span class="tag bad">brisée</span>' : ''}</div>
       <div class="w-stats">
         <span><small>Compétence</small>${esc(sk?.name || '—')} <b>${sk?.value ?? '—'}</b></span>
-        <span><small>Dégâts</small><b>${esc(w.damage || '—')}${bonus ? ` + ${bonus}` : ''}</b></span>
+        <span><small>Dégâts</small><b>${esc(w.damage || '—')}${magicDmg(w.magic) ? ` + ${esc(magicDmg(w.magic))}✨` : ''}${bonus ? ` + ${bonus}` : ''}</b></span>
         ${w.range ? `<span><small>Portée</small>${esc(rangeTxt(c, w.range))}</span>` : ''}
         ${+w.strReq ? `<span class="${+c.attrs.FOR < +w.strReq ? 'bad' : ''}"><small>FOR min.</small>${w.strReq}</span>` : ''}
         ${w.durability ? `<span><small>Solidité</small>${esc(w.durability)}</span>` : ''}
         ${w.grip ? `<span><small>Prise</small>${esc(w.grip)}</span>` : ''}
       </div>
       ${w.features ? `<div class="small muted">${esc(w.features)}</div>` : ''}
+      ${w.magic && magicSummary(w.magic) ? `<div class="small magic-sum">✨ ${esc(magicSummary(w.magic))}</div>` : ''}
       <div class="w-actions">
         <button class="btn small" data-act="attack" data-i="${i}" ${sk ? '' : 'disabled'}>${icon('d20')} Attaquer</button>
         <button class="btn small ghost" data-act="parry" data-i="${i}" ${sk ? '' : 'disabled'}>${icon('shield')} Parer</button>
@@ -546,7 +552,7 @@ function viewCombat(c) {
     if (!a.name && !a.rating) return '';
     return `<div class="list-item">
       <span class="badge ${a.rating ? '' : 'soft'}">${a.rating || 0}</span>
-      <span class="li-main"><div class="li-title">${esc(a.name || label)}</div><div class="li-sub">${a.banes ? `Désavantage : ${esc(a.banes)}` : 'Aucun désavantage'}</div></span>
+      <span class="li-main"><div class="li-title">${esc(a.name || label)}${magicMark(a.magic)}</div><div class="li-sub">${esc(armorSub(a))}</div></span>
     </div>`;
   };
   const toSac = (label) => `<button class="btn ghost small" data-act="tab" data-tab="sac">${icon('bag')} ${label}</button>`;
@@ -731,7 +737,7 @@ function viewGroupe(c) {
     const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
     const items = k.items.map((it) => `<button class="list-item" data-act="gItem" data-k="${k.id}" data-id="${it.id}">
         <span class="badge soft" title="Encombrement">${+((+it.weight || 0) * (+it.qty || 1)).toFixed(2)}</span>
-        <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}${it.sell ? ` <span class="tag sell">à vendre${+it.value ? ` · ${fmtMoney(+it.value * (+it.qty || 1))}` : ''}</span>` : ''}</div>${it.notes || it.gear ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
+        <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}${it.sell ? ` <span class="tag sell">à vendre${+it.value ? ` · ${fmtMoney(+it.value * (+it.qty || 1))}` : ''}</span>` : ''}</div>${it.notes || it.gear || magicOf(it) ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), magicSummary(magicOf(it)), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
       </button>`).join('') || '<div class="empty">Rien pour l’instant.</div>';
     let rig = '';
     if (t.animal) {
@@ -1047,7 +1053,7 @@ function groupItemDialog(k, it) {
         const d = f.dest.value;
         if (d.startsWith('k:')) gApply({ t: 'itemMove', k: k.id, id: it.id, to: d.slice(2) }, `${v.name} déplacé`);
         if (d.startsWith('c:') && gApply({ t: 'itemTake', k: k.id, id: it.id, who: c.name }, `${v.name} est dans ton sac`)) {
-          c.items.push({ id: R.uid(), name: v.name, qty: v.qty, weight: v.weight, notes: v.notes, worn: false, ...(it.gear ? { gear: it.gear } : {}) });
+          c.items.push({ id: R.uid(), name: v.name, qty: v.qty, weight: v.weight, notes: v.notes, worn: false, ...(it.gear ? { gear: it.gear } : {}), ...(it.magic ? { magic: it.magic } : {}) });
           commit();
         }
       } }],
@@ -1345,7 +1351,7 @@ function viewSac(c) {
     <div class="step"><button data-act="money" data-k="${k}" data-d="-1">−</button>${bind(`money.${k}`, c.money[k], 'number')}<button data-act="money" data-k="${k}" data-d="1">+</button></div></div>`;
   const items = c.items.map((it, i) => `<button class="list-item ${it.worn ? 'worn' : ''}" data-act="editItem" data-i="${i}">
       <span class="badge soft" title="Encombrement">${it.worn ? '—' : (+it.weight || 0) * (+it.qty || 1)}</span>
-      <span class="li-main"><div class="li-title">${it.base ? '<span class="base-pin" title="Équipement de base : reste dans le sac">📌</span> ' : ''}${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
+      <span class="li-main"><div class="li-title">${it.base ? '<span class="base-pin" title="Équipement de base : reste dans le sac">📌</span> ' : ''}${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear || magicOf(it) ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), magicSummary(magicOf(it)), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
     </button>`).join('') || '<div class="empty">Sac vide.</div>';
   const weapons = c.weapons.map((w, i) => {
     const sk = c.skills.find((s) => s.id === w.skill);
@@ -1353,14 +1359,14 @@ function viewSac(c) {
     const info = [sk?.name, w.grip, w.range && `portée ${rangeTxt(c, w.range)}`, +w.strReq && `FOR ${w.strReq}`, w.durability && `solidité ${w.durability}`, w.features].filter(Boolean).join(' · ');
     return `<button class="list-item ${w.broken ? 'worn' : ''}" data-act="editWeapon" data-i="${i}">
       <span class="badge dmg-badge" title="Dégâts${bonus ? ` + bonus ${bonus}` : ''}"><b>${esc(w.damage || '—')}</b>${bonus ? `<small>+${bonus}</small>` : ''}</span>
-      <span class="li-main"><div class="li-title">${esc(w.name || 'Arme')}${w.broken ? ' <span class="tag bad">brisée</span>' : ''}</div>${info ? `<div class="li-sub">${esc(info)}</div>` : ''}</span>
+      <span class="li-main"><div class="li-title">${esc(w.name || 'Arme')}${magicMark(w.magic)}${w.broken ? ' <span class="tag bad">brisée</span>' : ''}</div>${info || w.magic ? `<div class="li-sub">${esc([info, magicSummary(w.magic)].filter(Boolean).join(' · '))}</div>` : ''}</span>
     </button>`;
   }).join('') || '<div class="empty">Aucune arme.</div>';
   const armorRow = (k, label) => {
     const a = c[k];
     return `<button class="list-item" data-act="editArmor" data-k="${k}">
       <span class="badge ${a.rating ? '' : 'soft'}" title="Valeur d’armure">${a.rating || 0}</span>
-      <span class="li-main"><div class="li-title">${esc(a.name || `${label} : aucun${k === 'armor' ? 'e' : ''}`)}</div><div class="li-sub">${a.banes ? `Désavantage : ${esc(a.banes)}` : 'Aucun désavantage'}</div></span>
+      <span class="li-main"><div class="li-title">${esc(a.name || `${label} : aucun${k === 'armor' ? 'e' : ''}`)}${a.name ? magicMark(a.magic) : ''}</div><div class="li-sub">${esc(armorSub(a))}</div></span>
     </button>`;
   };
   return `<div class="grid two">
@@ -1694,7 +1700,7 @@ function mjPrivateDialog(owner, id) {
 // PNJ ni lieux) va dans groups/{code}/media/perso_{id}, tenue à jour à chaque modification.
 // Un autre membre peut la jouer en mode Jeu seulement (ui.guest) : ses changements vont dans cette copie,
 // et le propriétaire les reprend dès que son appli la voit (PV, objets, compétences cochées…).
-const PRIVATE_KEYS = ['secret', 'journal', 'npcs', 'lieux', 'jImportHide'];
+const PRIVATE_KEYS = ['secret', 'journal', 'npcs', 'lieux', 'jImportHide', 'party'];
 const lendCopy = (c) => { const x = { ...c }; PRIVATE_KEYS.forEach((k) => delete x[k]); return x; };
 const ownerName = () => cloud.user()?.displayName || store.userEmail || 'un joueur';
 const lentHere = (c) => !!(group.shared && c?.lentTo === group.shared.id);
@@ -2142,7 +2148,7 @@ function placeCards(j) {
       ${mjNoteLine('l', l.id)}
       ${mjSecretBlock('l', l.id)}
       ${jEd(l, 'fiche')}
-      ${J().map ? `<div class="npc-seen">${l.pin ? `<button class="chip" data-act="mapFocus" data-id="${l.id}">🗺️ Voir sur la carte</button>` : `<button class="chip pin-add" data-act="mapPlaceFor" data-id="${l.id}">📍 Placer sur la carte</button>`}</div>` : ''}
+      ${J().map ? `<div class="npc-seen">${l.pin ? `<button class="chip" data-act="mapFocus" data-id="${l.id}">🗺️ Voir sur la carte</button><button class="chip" data-act="mapPlaceFor" data-id="${l.id}" title="Toucher ensuite le bon endroit sur la carte">📍 Déplacer</button>` : `<button class="chip pin-add" data-act="mapPlaceFor" data-id="${l.id}">📍 Placer sur la carte</button>`}</div>` : ''}
       ${npcs.length ? `<div class="npc-seen"><small class="muted">PNJ sur place :</small>${npcs.map((n) => `<button class="chip" data-act="npcOpen" data-id="${n.id}">${esc(n.name)}</button>`).join('')}</div>` : ''}
       ${seen.length ? `<div class="npc-seen"><small class="muted">Visité :</small>${seen.map((s) => `<button class="chip" data-act="jGoSession" data-id="${s.id}" title="${esc(s.title || '')}">S${s.n}</button>`).join('')}</div>` : ''}
     </article>`;
@@ -2154,7 +2160,7 @@ function startPlacing(id) {
   const l = J().lieux.find((x) => x.id === id); if (!l) return;
   if (dlg.open) dlg.close();
   ui.jView = 'carte'; ui.mapPlace = id; render(); window.scrollTo(0, 0);
-  toast(`Touche la carte à l’endroit de ${l.name}`);
+  toast(l.pin ? `Touche la carte au nouvel endroit de ${l.name}` : `Touche la carte à l’endroit de ${l.name}`);
 }
 function placeDialog(lieu, linkTo = null) {
   const j = J(); const isNew = !lieu;
@@ -2187,7 +2193,7 @@ function placeDialog(lieu, linkTo = null) {
       ${isMJ() ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea name="mjnote" rows="3">${esc(lieu ? store.mjNote(group.shared.id, 'l', lieu.id) : '')}</textarea></div>` : ''}
       ${lieu ? mjSecretBlock('l', lieu.id) : ''}
       <label class="check"><input type="checkbox" name="done" ${lieu?.done ? 'checked' : ''}><span>✓ Lieu terminé : plus rien à y faire (grisé sur la carte)</span></label>
-      ${lieu?.pin ? '<label class="check"><input type="checkbox" name="noPin"><span>Retirer l’épingle de la carte</span></label>' : lieu && J().map ? `<p><button type="button" class="btn small ghost" data-place-pin="${lieu.id}">📍 Placer sur la carte</button></p>` : ''}
+      ${lieu?.pin ? `<p><button type="button" class="btn small ghost" data-place-pin="${lieu.id}">📍 Déplacer l’épingle sur la carte</button></p><label class="check"><input type="checkbox" name="noPin"><span>Retirer l’épingle de la carte</span></label>` : lieu && J().map ? `<p><button type="button" class="btn small ghost" data-place-pin="${lieu.id}">📍 Placer sur la carte</button></p>` : ''}
       ${seen.length ? `<p class="small muted">Visité : ${seen.map((s) => `Session ${s.n}${s.title ? ` (${esc(s.title)})` : ''}`).join(', ')}</p>` : ''}
       ${img ? '<label class="check"><input type="checkbox" name="noPhoto"><span>Retirer l’image</span></label>' : ''}
       <div class="npc-zoom" hidden><img alt=""><small>Touche pour fermer</small></div>`,
@@ -2455,7 +2461,7 @@ function mapPlaceDialog(x, y) {
   openDialog({
     title: 'Placer un lieu ici',
     body: `<div class="fields">
-        ${F.select('pid', 'Lieu', free[0]?.id || '', [['', '— Nouveau lieu —'], ...free.map((l) => [l.id, l.name]), ...placed.map((l) => [l.id, `${l.name} (déplacer ici)`])], 'full')}
+        ${F.select('pid', 'Lieu', free[0]?.id || '', [['', '— Nouveau lieu —'], ...az(free.map((l) => [l.id, l.name])), ...az(placed.map((l) => [l.id, `${l.name} (déplacer ici)`]))], 'full')}
         ${F.text('name', 'Nom du nouveau lieu', '', 'full new-only', 'placeholder="Ex. Le Gué aux Corbeaux"')}
         ${F.select('kind', 'Type', 'village', Object.entries(PLACE_KINDS).map(([k, [l, i]]) => [k, `${i} ${l}`]), 'new-only')}
       </div>`,
@@ -2527,7 +2533,8 @@ const addDie = (expr) => String(expr || '').replace(/^(\d*)D(\d+)/i, (m, n, f) =
 function damageOptions(c, w, sneak) {
   const base = sneak && isSubtle(w) ? addDie(w.damage) : w.damage;
   const bonus = w.bonus ? R.damageBonus(c.attrs[w.bonus]) : '';
-  const expr = (plus) => `${base}${plus ? `+${plus}` : ''}${bonus ? `+${bonus}` : ''}`;
+  const md = magicDmg(w.magic);
+  const expr = (plus) => `${base}${md ? `+${md}` : ''}${plus ? `+${plus}` : ''}${bonus ? `+${bonus}` : ''}`;
   const opts = [{ label: 'Dégâts', expr: expr() }];
   const add = (name, plus, wp, cond = true, why = '') => { if (cond && hasAbility(c, name)) opts.push({ label: `+ ${name}${why} (+${plus}, ${wp} PVol)`, expr: expr(plus), wp, name }); };
   add('Assassin', 'D8', 3, sneak);
@@ -2645,7 +2652,9 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
   if (attr && c.conditions[attr]) reasons.push(`${R.ATTR[attr].cond}`);
   if (skill) R.armorBanes(c, skill).forEach((n) => reasons.push(n));
   reasons.push(...extra);
-  const boosts = [...(c.music ? ['Musique du barde'] : []), ...boons];
+  const mg = skill ? R.magicSkill(c, skill) : { mod: 0, boons: [], mods: [] };
+  const boosts = [...(c.music ? ['Musique du barde'] : []), ...boons, ...mg.boons.map((n) => `✨ ${n}`)];
+  if (mg.mod) { target = Math.max(0, +target + mg.mod); note = `${note ? `${note} ` : ''}✨ ${esc(mg.mods.join(', '))}.`; }
   const dmgOpts = weapon ? (dmgOptions || damageOptions(c, weapon, false)) : [];
   const st = { boons: boosts.length ? 1 : 0, banes: reasons.length ? 1 : 0, res: null, pushed: false, dmg: null, msg: '', rolling: false, dmgRolling: false };
 
@@ -3042,8 +3051,8 @@ function reqBuyDialog(r) {
 function giveTargets(c) {
   const g = G(); const ro = group.shared ? Object.entries(g.roster || {}).filter(([cid]) => cid !== c.id) : [];
   return [
-    ...ro.map(([cid, x]) => [`g:${cid}`, `🎁 Donner à ${x.name}${x.player ? ` (${x.player})` : ''}`]),
-    ...g.carriers.filter((k) => !isPerso(k)).map((k) => [k.id, `${carrierEmoji(k)} Ranger : ${k.name}`]),
+    ...az(ro.map(([cid, x]) => [`g:${cid}`, `🎁 Donner à ${x.name}${x.player ? ` (${x.player})` : ''}`])),
+    ...az(g.carriers.filter((k) => !isPerso(k)).map((k) => [k.id, `${carrierEmoji(k)} Ranger : ${k.name}`])),
   ];
 }
 // Envoie un objet (du sac, ou une arme / armure avec ses caractéristiques dans gear) vers un personnage ou un transport du groupe
@@ -3055,9 +3064,51 @@ function giveTo(c, dest, moved) {
   const k = G().carriers.find((x) => x.id === dest); if (!k) return false;
   return gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...moved } }, isPerso(k) ? `🎁 ${moved.name} donné à ${k.name}` : `${moved.name} rangé : ${k.name}`);
 }
+// Ligne d'une armure : bonus par type de dégâts, désavantages, magie
+const armorSub = (a) => [R.vsText(a), a.banes ? `Désavantage : ${a.banes}` : 'Aucun désavantage', a.name && magicSummary(a.magic) && `✨ ${magicSummary(a.magic)}`].filter(Boolean).join(' · ');
 const gearSummary = (g) => (g.kind === 'w' ? [g.data.damage && `dégâts ${g.data.damage}`, g.data.durability && `solidité ${g.data.durability}`, g.data.features].filter(Boolean).join(', ')
-  : [`armure ${g.data.rating || 0}`, g.data.banes && `désavantage : ${g.data.banes}`].filter(Boolean).join(', '));
-const gearTag = (it) => (it.gear ? ` <span class="tag gear">${it.gear.kind === 'w' ? '⚔️ arme' : it.gear.kind === 'armor' ? '🛡️ armure' : '🪖 casque'}</span>${it.gear.data?.broken ? ' <span class="tag bad">💥 abîmée</span>' : ''}` : '');
+  : [`armure ${g.data.rating || 0}`, R.vsText(g.data), g.data.banes && `désavantage : ${g.data.banes}`].filter(Boolean).join(', '));
+const gearTag = (it) => (it.gear ? ` <span class="tag gear">${it.gear.kind === 'w' ? '⚔️ arme' : it.gear.kind === 'armor' ? '🛡️ armure' : '🪖 casque'}</span>${it.gear.data?.broken ? ' <span class="tag bad">💥 abîmée</span>' : ''}` : '')
+  + (magicOf(it) ? ' <span class="tag magic">✨ magique</span>' : '');
+// ----- Objets magiques (voir R.activeMagic) -----
+// Magie d'un objet du sac : dans l'objet, ou dans ses caractéristiques d'arme / d'armure
+const magicOf = (it) => (it.gear ? it.gear.data?.magic : it.magic) || null;
+const sgn = (n) => `${+n > 0 ? '+' : ''}${+n}`;
+const magicDmg = (m) => String(m?.dmg || '').trim().replace(/^\+/, '');
+function magicSummary(m) {
+  if (!m) return '';
+  return [m.effect, m.boons && `avantage : ${m.boons}`, m.skills, +m.hp && `PV max ${sgn(m.hp)}`, +m.wp && `PVol max ${sgn(m.wp)}`,
+    +m.armor && `armure ${sgn(m.armor)}`, magicDmg(m) && `dégâts +${magicDmg(m)}`].filter(Boolean).join(' · ');
+}
+const magicMark = (m) => (m ? ` <span class="magic-mark" title="${esc(magicSummary(m) || 'Objet magique')}">✨</span>` : '');
+// Fiche « objet magique » : effet en texte et bonus appliqués automatiquement (kind : 'item' | 'w' | 'armor')
+function magicDialog(name, cur, kind, onSave) {
+  const m = cur || { on: true };
+  openDialog({
+    title: `✨ ${name || 'Objet magique'}`,
+    body: `<div class="fields">
+      ${F.area('effect', 'Effet (texte libre)', m.effect || '')}
+      ${F.text('boons', 'Avantage sur', m.boons || '', 'full', 'placeholder="Discrétion, Vigilance"')}
+      ${F.text('skills', 'Bonus aux compétences', m.skills || '', 'full', 'placeholder="Esquive +2, Arcs +1"')}
+      ${F.num('hp', 'PV max', m.hp || '', '', 'placeholder="+0"')}
+      ${F.num('wp', 'PVol max', m.wp || '', '', 'placeholder="+0"')}
+      ${F.num('armor', 'Valeur d’armure', m.armor || '', '', 'placeholder="+0"')}
+      ${kind === 'w' ? F.text('dmg', 'Dégâts en plus', m.dmg || '', '', 'placeholder="D4, +2…"') : ''}
+      ${kind === 'item' ? F.check('on', 'Effet actif (porté, tenu…) : les bonus s’appliquent', m.on !== false, 'full') : ''}
+    </div><p class="small muted">${kind === 'item' ? 'Les bonus comptent tant que l’effet est actif.' : kind === 'w' ? 'Les bonus comptent tant que l’arme est à portée de main.' : 'Les bonus comptent tant que tu la portes.'} Le lanceur de dés ajoute avantages et bonus tout seul. Sépare les compétences par des virgules.</p>`,
+    actions: [
+      ...(cur ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { onSave(null); } }, 'spacer'] : []),
+      cancel,
+      { label: 'Enregistrer', primary: true, onClick: (f) => {
+        const v = { effect: f.effect.value.trim(), boons: f.boons.value.trim(), skills: f.skills.value.trim(), hp: num(f.hp.value), wp: num(f.wp.value), armor: num(f.armor.value) };
+        if (f.dmg) v.dmg = f.dmg.value.trim();
+        if (f.on) v.on = f.on.checked;
+        onSave(v);
+      } },
+    ],
+  });
+}
+const magicBtn = (m, open) => ({ label: m ? '✨ Magie' : '✨ Objet magique', cls: 'ghost', onClick: () => { setTimeout(open); } });
 // Arme ou armure reconnue : caractéristiques gardées, ou trouvées dans la liste du livre par le nom
 function gearOf(it) {
   if (it.gear) return it.gear;
@@ -3121,7 +3172,7 @@ function receiveGifts() {
     const ch = store.list().find((y) => y.id === x.to); if (!ch) continue;
     try { group.apply({ t: 'g:recv', id: x.id }, ch.name); } catch { continue; }
     const gear = x.item.gear; const where = 'son sac';
-    ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: x.item.notes || '', worn: false, ...(gear ? { gear } : {}) });
+    ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: x.item.notes || '', worn: false, ...(gear ? { gear } : {}), ...(x.item.magic ? { magic: x.item.magic } : {}) });
     ch.updatedAt = Date.now(); store.save();
     toast(x.back ? `↩ ${x.item.name} revient à ${ch.name} (don annulé, dans ${where})` : `🎁 ${ch.name} reçoit ${x.item.name}${+x.item.qty > 1 ? ` ×${x.item.qty}` : ''} de ${x.fromName} (dans ${where})`);
     n++;
@@ -3247,7 +3298,7 @@ function creationWizard() {
       return `<p class="small muted">Étape 2 : ta profession. Elle donne tes compétences de départ, ta capacité héroïque et ton équipement.</p>
         <div class="fields">${F.select('prof', 'Profession', st.prof, R.PROFESSIONS.filter((x) => x.key !== 'autre').map((x) => [x.key, x.name]))}
           ${isMage() ? F.select('school', 'École de magie', st.school, Object.entries(R.SCHOOLS).map(([k, s]) => [k, s.name])) : ''}
-          ${choices ? F.select('ability', 'Capacité héroïque', st.ability || choices[0], choices.map((n) => [n, n])) : ''}</div>
+          ${choices ? F.select('ability', 'Capacité héroïque', st.ability || choices[0], az(choices.map((n) => [n, n]))) : ''}</div>
         <div class="add-row">${rollBtn('prof', 'Tirer au D10')}</div>
         <div class="wz-info"><p class="small"><b>Attribut clé :</b> ${p.attr || '—'}</p>
           <p class="small"><b>Compétences :</b> ${profSkills().map((id) => esc(R.SKILL[id].name)).join(', ')}</p>
@@ -3295,7 +3346,7 @@ function creationWizard() {
       return `<p class="small muted">Étape 6 : ton équipement de départ. Choisis un des trois lots de ta profession (ou tire-le au D6). Tu as aussi des vêtements simples.</p>
         <div class="checks one">${sets.map((s, i) => `<label class="check wz-set"><input type="radio" name="gear" value="${i}" ${st.gear === i ? 'checked' : ''}><span><b>${i * 2 + 1}–${i * 2 + 2}</b> ${esc(gearSetText(s))}</span></label>`).join('')}</div>
         <div class="add-row">${rollBtn('gear', 'Tirer au D6')}</div>
-        ${set ? `${set.items.map((it, j) => (Array.isArray(it.w) ? F.select(`wp_${j}`, 'Arme au choix', st.weaponPick[j] || it.w[0], it.w.map((n) => [n, n])) : '')).join('')}
+        ${set ? `${set.items.map((it, j) => (Array.isArray(it.w) ? F.select(`wp_${j}`, 'Arme au choix', st.weaponPick[j] || it.w[0], az(it.w.map((n) => [n, n]))) : '')).join('')}
           <div class="fields">
             <div class="field"><label>Rations (${set.food})</label><input type="number" name="food" min="1" inputmode="numeric" value="${st.food ?? ''}" placeholder="${realDice() ? 'tes dés' : ''}"></div>
             <div class="field"><label>Pièces d’argent (${set.silver})</label><input type="number" name="silver" min="1" inputmode="numeric" value="${st.silver ?? ''}" placeholder="${realDice() ? 'tes dés' : ''}"></div>
@@ -3543,13 +3594,13 @@ function existingSheetDialog() {
 // ================= Édition =================
 // Liste déroulante « Choisir dans la bibliothèque » : groups = [[libellé, [[valeur, texte], …]], …]
 function libPicker(groups, label = 'Bibliothèque') {
-  return `<div class="field full lib-pick"><label>${label}</label><select name="lib"><option value="">— Choisir dans la liste pour tout remplir —</option>${groups.map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+  return `<div class="field full lib-pick"><label>${label}</label><select name="lib"><option value="">— Choisir dans la liste pour tout remplir —</option>${groups.map(([g, opts]) => `<optgroup label="${esc(g)}">${az(opts).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
 }
 const rangeTxt = (c, r) => (!r ? '' : r === 'FOR' ? `${c.attrs.FOR} m` : r === 'FOR×2' ? `${c.attrs.FOR * 2} m` : /^\d+$/.test(r) ? `${r} m` : r);
 
 function editWeapon(i) {
   const c = C(); const w = c.weapons[i] || { name: '', skill: 'epees', damage: 'D8', bonus: 'FOR', range: '2', durability: '', grip: '1 main', features: '', strReq: 0, broken: false };
-  const weaponSkills = c.skills.filter((s) => s.kind === 'arme' || s.kind === 'autre').map((s) => [s.id, `${s.name} (${s.value})`]);
+  const weaponSkills = az(c.skills.filter((s) => s.kind === 'arme' || s.kind === 'autre').map((s) => [s.id, `${s.name} (${s.value})`]));
   const lib = [['Armes de contact', 'contact'], ['Armes à distance', 'distance']].map(([g, k]) => [g, L.WEAPONS.map((x, n) => [n, x]).filter(([, x]) => x.kind === k)
     .map(([n, x]) => [n, `${x.name} — ${x.damage}${x.str ? ` · FOR ${x.str}` : ''} · ${x.cost}`])]);
   openDialog({
@@ -3566,13 +3617,15 @@ function editWeapon(i) {
       ${F.text('durability', 'Solidité', w.durability)}
       ${F.text('features', 'Particularités', w.features, 'full', 'placeholder="Perforante, renversement…"')}
       ${F.check('broken', 'Arme brisée', w.broken, 'full')}
+      ${w.magic ? `<p class="small full magic-sum">✨ <b>Arme magique</b>${magicSummary(w.magic) ? ` : ${esc(magicSummary(w.magic))}` : ''}</p>` : ''}
       ${i >= 0 ? giveField(c) : ''}
     </div>
     <p class="small muted">FOR inférieure au minimum : désavantage à l’attaque et à la parade ; moins de la moitié : arme inutilisable.</p>`,
     actions: [
       ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); commit(); } }, 'spacer',
         ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.weapons.splice(i, 1); c.items.push(gearItem('w', w)); commit(); toast(`${w.name || 'Arme'} rangé dans le sac`); } }]),
-        ...(w.broken && !c.stub ? [{ label: '🔨 Réparer', cls: 'ghost', onClick: () => { setTimeout(() => repairWeapon(c, w)); } }] : [])] : []),
+        ...(w.broken && !c.stub ? [{ label: '🔨 Réparer', cls: 'ghost', onClick: () => { setTimeout(() => repairWeapon(c, w)); } }] : []),
+        ...(c.stub ? [] : [magicBtn(w.magic, () => magicDialog(w.name, w.magic, 'w', (v) => { if (v) w.magic = v; else delete w.magic; commit(); }))])] : []),
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         Object.assign(w, { name: f.name.value.trim() || 'Arme', skill: f.skill.value, damage: f.damage.value.trim(), bonus: f.bonus.value, strReq: num(f.strReq.value), grip: f.grip.value, range: f.range.value.trim(), durability: f.durability.value.trim(), features: f.features.value.trim(), broken: f.broken.checked });
@@ -3702,6 +3755,7 @@ function editItem(i) {
       ${F.num('qty', 'Quantité', it.qty)}
       ${F.num('weight', 'Encombrement (par unité)', it.weight)}
       ${F.area('notes', 'Notes', it.notes)}
+      ${magicOf(it) ? `<p class="small full magic-sum">✨ <b>Objet magique</b>${magicSummary(magicOf(it)) ? ` : ${esc(magicSummary(magicOf(it)))}` : ''}${!it.gear && magicOf(it).on === false ? ' <span class="muted">(effet inactif)</span>' : ''}</p>` : ''}
       ${F.check('worn', 'Porté sur soi (ne compte pas : armure portée, vêtements…)', it.worn, 'full')}
       ${it.gear?.kind === 'w' ? F.check('broken', '💥 Abîmée : inutilisable jusqu’à sa réparation (jet d’Artisanat)', !!it.gear.data.broken, 'full') : ''}
       ${C().stub ? '' : F.check('base', '📌 Équipement de base : reste toujours dans mon sac (pas déchargé en sortie de donjon)', !!it.base, 'full')}
@@ -3712,9 +3766,13 @@ function editItem(i) {
       ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.items.splice(i, 1); commit(); } }, 'spacer'] : []),
       ...(i >= 0 && !C().stub ? (() => {
         const g = gearOf(it);
-        if (g) return [{ label: g.kind === 'w' ? '⚔️ Équiper' : '🛡️ Porter', cls: 'ghost', onClick: () => { equipItem(c, i, g, false); } }];
-        return [{ label: '⚔️ C’est une arme', cls: 'ghost', onClick: () => { equipItem(c, i, { kind: 'w', data: { name: it.name } }, true); } },
-          { label: '🛡️ Armure…', cls: 'ghost', onClick: () => { setTimeout(() => armorKindDialog(c, i)); } }];
+        const mg = magicBtn(magicOf(it), () => magicDialog(it.name, magicOf(it), 'item', (v) => {
+          if (it.gear) it.gear = { ...it.gear, data: { ...it.gear.data, magic: v } }; else if (v) it.magic = v; else delete it.magic;
+          commit(); toast(v ? `✨ ${it.name} est magique` : `${it.name} n’est plus magique`);
+        }));
+        if (g) return [{ label: g.kind === 'w' ? '⚔️ Équiper' : '🛡️ Porter', cls: 'ghost', onClick: () => { equipItem(c, i, g, false); } }, mg];
+        return [{ label: '⚔️ C’est une arme', cls: 'ghost', onClick: () => { equipItem(c, i, { kind: 'w', data: { name: it.name, ...(it.magic ? { magic: it.magic } : {}) } }, true); } },
+          { label: '🛡️ Armure…', cls: 'ghost', onClick: () => { setTimeout(() => armorKindDialog(c, i)); } }, mg];
       })() : []),
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
@@ -3730,7 +3788,7 @@ function editItem(i) {
         if (i < 0) c.items.push(it);
         if (f.dest?.value) {
           const n = clamp(f.destQty ? num(f.destQty.value) : it.qty, 1, it.qty);
-          const ok = giveTo(c, f.dest.value, { name: it.name, qty: n, weight: it.weight, notes: it.notes, ...(it.gear ? { gear: it.gear } : {}) });
+          const ok = giveTo(c, f.dest.value, { name: it.name, qty: n, weight: it.weight, notes: it.notes, ...(it.gear ? { gear: it.gear } : {}), ...(it.magic ? { magic: it.magic } : {}) });
           if (ok) { if (n < it.qty) it.qty -= n; else c.items.splice(i, 1); }
         }
         commit();
@@ -4364,9 +4422,16 @@ const A = {
     openDialog({
       title: label,
       body: `<div class="fields">${F.num('delta', k === 'hp' ? 'Dégâts (−) ou soins (+)' : 'Dépense (−) ou gain (+)', '', 'full', 'autofocus placeholder="ex. -5"')}${F.num('cur', 'Ou valeur exacte', c[k].cur)}</div>
-        ${k === 'hp' && R.armorTotal(c) ? `<p class="small muted">Armure : ${R.armorTotal(c)} (à retirer des dégâts d’une attaque).</p>` : ''}`,
+        ${k === 'hp' && R.armorTotal(c) ? `<div class="fields">${F.select('dtype', 'Dégâts d’une attaque : retirer mon armure ?', '', [['', 'Non (armure déjà retirée, chute, poison…)'], ['base', `Oui : armure ${R.armorTotal(c)}`],
+          ...R.DMG_TYPES.filter(([t]) => R.armorVs(c, t) !== R.armorTotal(c)).map(([t, l]) => [t, `Attaque ${l.toLowerCase()} : armure ${R.armorVs(c, t)}`])], 'full')}</div>` : ''}`,
       actions: [cancel, { label: 'Appliquer', primary: true, onClick: (f) => {
-        const delta = f.delta.value.trim();
+        let delta = f.delta.value.trim();
+        if (delta && num(delta) < 0 && f.dtype?.value) {
+          const ar = f.dtype.value === 'base' ? R.armorTotal(c) : R.armorVs(c, f.dtype.value);
+          const hit = Math.max(0, -num(delta) - ar);
+          toast(`Armure ${ar} : ${hit ? `−${hit} PV` : 'aucun dégât'}`);
+          delta = String(-hit);
+        }
         c[k].cur = clamp(delta ? c[k].cur + num(delta) : num(f.cur.value), 0, max);
         if (k === 'hp' && c.hp.cur > 0) c.death = { succ: 0, fail: 0 };
         commit();
@@ -4561,17 +4626,21 @@ const A = {
         ${F.text('name', 'Nom', a.name, 'full', `placeholder="${k === 'armor' ? 'Cotte de mailles…' : 'Heaume…'}"`)}
         ${F.num('rating', 'Valeur d’armure', a.rating)}
         ${F.text('banes', 'Désavantage sur', a.banes, 'full', `placeholder="${k === 'armor' ? 'Discrétion, Esquive' : 'Vigilance'}"`)}
+        <p class="small full vs-title">Bonus d’armure contre un type de dégâts</p>
+        ${R.DMG_TYPES.map(([t]) => F.num(`vs_${t}`, `+ contre ${t}`, a.vs?.[t] || '', 'vs-field', 'placeholder="0"')).join('')}
+        ${a.name && a.magic ? `<p class="small full magic-sum">✨ <b>Magique</b>${magicSummary(a.magic) ? ` : ${esc(magicSummary(a.magic))}` : ''}</p>` : ''}
         ${a.name ? giveField(c) : ''}
       </div><p class="small muted">Sépare les compétences par des virgules : le lanceur de dés ajoutera le désavantage automatiquement.</p>`,
       actions: [
-        ...(a.name || a.rating ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { Object.assign(a, { name: '', rating: 0, banes: '' }); commit(); } }, 'spacer',
-          ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.items.push(gearItem(k, a)); Object.assign(a, { name: '', rating: 0, banes: '' }); commit(); toast(`${SLOT_LABEL[k]} rangé${k === 'armor' ? 'e' : ''} dans le sac`); } }])] : []),
+        ...(a.name || a.rating ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { Object.assign(a, R.emptyArmor()); commit(); } }, 'spacer',
+          ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.items.push(gearItem(k, a)); Object.assign(a, R.emptyArmor()); commit(); toast(`${SLOT_LABEL[k]} rangé${k === 'armor' ? 'e' : ''} dans le sac`); } },
+            ...(a.name ? [magicBtn(a.magic, () => magicDialog(a.name, a.magic, 'armor', (v) => { a.magic = v; commit(); }))] : [])])] : []),
         cancel, { label: 'Enregistrer', primary: true, onClick: (f) => {
-          Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: f.banes.value.trim() });
-          if (f.dest?.value && a.name && giveTo(c, f.dest.value, { name: a.name, qty: 1, weight: k === 'armor' ? 2 : 1, notes: '', gear: { kind: k, data: { ...a } } })) Object.assign(a, { name: '', rating: 0, banes: '' });
+          Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: f.banes.value.trim(), vs: Object.fromEntries(R.DMG_TYPES.map(([t]) => [t, num(f[`vs_${t}`].value)]).filter(([, n]) => n)) });
+          if (f.dest?.value && a.name && giveTo(c, f.dest.value, { name: a.name, qty: 1, weight: k === 'armor' ? 2 : 1, notes: '', gear: { kind: k, data: { ...a } } })) Object.assign(a, R.emptyArmor());
           commit();
         } }],
-      onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; f.banes.value = x.banes; }; },
+      onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; f.banes.value = x.banes; R.DMG_TYPES.forEach(([t]) => { f[`vs_${t}`].value = ''; }); }; },
     });
   },
   freeRoll(el) { freeRoll(el.dataset.e); },

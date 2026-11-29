@@ -13,8 +13,24 @@ function load(key, fallback) {
 const data = load(DATA_KEY, { characters: {}, deleted: {} });
 const meta = load(META_KEY, { currentId: null, firebase: null, dirty: false, lastSync: 0, lastPush: 0 });
 Object.values(data.characters).forEach(upgradeCharacter);
-// Caisse et matériel du groupe (montures, véhicules) : un seul par compte
+// Caisse et matériel du groupe personnel (montures, véhicules) : un par personnage, rangé dans sa fiche (c.party).
+// data.group : ancien groupe unique du compte, gardé seulement pour le confier une fois au premier personnage créé.
 data.group = upgradeGroup(data.group || newGroup());
+const hasContent = (g) => !!(g && ((g.log || []).length || ['or', 'argent', 'cuivre'].some((k) => +g.money?.[k]) || (g.notes || '').trim()
+  || (g.carriers || []).some((k) => (k.items || []).length) || (g.accounts || []).length));
+function migrateGroup() {
+  if (data.groupMigrated || !hasContent(data.group)) return false;
+  const chars = Object.values(data.characters);
+  if (!chars.length) return false;
+  data.groupMigrated = true;
+  if (chars.some((c) => hasContent(c.party))) return true; // déjà confié (sur un autre appareil)
+  const first = chars.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))[0];
+  first.party = upgradeGroup(JSON.parse(JSON.stringify(data.group)));
+  first.updatedAt = Date.now();
+  return true;
+}
+const partyOf = (c) => upgradeGroup(c.party ||= newGroup());
+if (migrateGroup()) { meta.dirty = true; localStorage.setItem(DATA_KEY, JSON.stringify(data)); }
 // Croquis du journal : rangés à part des personnages (un document chacun en ligne) pour ne pas alourdir les fiches.
 // { id: { id, cid, strokes, updatedAt, deleted? } } — un croquis supprimé garde une trace (deleted) pour la synchro.
 data.sketches ??= {};
@@ -76,7 +92,7 @@ export const store = {
     return c;
   },
   select(id) { meta.currentId = id; persist(); },
-  add(c) { c.updatedAt = Date.now(); data.characters[c.id] = c; meta.currentId = c.id; markDirty(); },
+  add(c) { c.updatedAt = Date.now(); data.characters[c.id] = c; meta.currentId = c.id; migrateGroup(); markDirty(); },
   remove(id) {
     delete data.characters[id];
     data.deleted[id] = Date.now();
@@ -86,7 +102,8 @@ export const store = {
   save() { markDirty(); },
   // Fiche jouée par un autre membre du groupe en ton absence (plus récente) : on la reprend
   replaceCharacter(c) { upgradeCharacter(c); data.characters[c.id] = c; markDirty(); },
-  get group() { return data.group; },
+  // Groupe personnel du personnage affiché (sans personnage : l'ancien groupe du compte)
+  get group() { const c = this.current(); return c ? partyOf(c) : data.group; },
   mjNote(gid, kind, id) { return data.mjNotes[gid]?.[kind]?.[id] || ''; },
   setMjNote(gid, kind, id, text) {
     const g = (data.mjNotes[gid] ||= { s: {}, n: {}, l: {} });
@@ -98,7 +115,11 @@ export const store = {
   // Enregistre un croquis sans redessiner l'appli (on est peut-être en train de dessiner)
   saveSketch(s) { s.updatedAt = Date.now(); delete s.deleted; data.sketches[s.id] = s; markDirty(); },
   removeSketch(id) { if (data.sketches[id]) { data.sketches[id] = { id, deleted: true, strokes: [], updatedAt: Date.now() }; markDirty(); } },
-  saveGroup() { data.group.updatedAt = Date.now(); markDirty(); },
+  saveGroup() {
+    const c = this.current(), now = Date.now();
+    if (c) { partyOf(c).updatedAt = now; c.updatedAt = now; } else data.group.updatedAt = now;
+    markDirty();
+  },
 
   exportAll() { return JSON.stringify({ format: 'dragonbane', version: 1, ...data }, null, 2); },
   // (l'import d'un export complet reprend aussi le groupe s'il est plus récent)
@@ -120,6 +141,7 @@ export const store = {
     }
     if (n) meta.currentId = chars.find((c) => c?.id && c.attrs).id;
     if (incoming.group && (incoming.group.updatedAt || 0) > (data.group.updatedAt || 0)) data.group = upgradeGroup(incoming.group);
+    migrateGroup();
     for (const s of Object.values(incoming.sketches || {})) {
       if (s?.id && (s.updatedAt || 0) >= (data.sketches[s.id]?.updatedAt || 0)) data.sketches[s.id] = { ...s, updatedAt: Date.now() };
     }
@@ -206,6 +228,7 @@ function merge(remote) {
     if (c && (c.updatedAt || 0) <= ts) { delete data.characters[id]; changed = true; }
     else if (c) delete data.deleted[id];
   }
+  if (migrateGroup()) { changed = true; meta.dirty = true; }
   persist();
   return changed;
 }
