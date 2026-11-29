@@ -86,7 +86,7 @@ function take(m, x) {
 const fail = (msg) => { throw Object.assign(new Error(msg), { invalid: true }); };
 const qtyTxt = (q) => (n(q) > 1 ? ` ×${q}` : '');
 
-export const EMPTY = () => ({ game: GAME, money: { or: 0, argent: 0, cuivre: 0 }, carriers: [], accounts: [], notes: '', log: [], journal: [], npcs: [], lieux: [], persos: [], requests: [] });
+export const EMPTY = () => ({ game: GAME, money: { or: 0, argent: 0, cuivre: 0 }, carriers: [], accounts: [], notes: '', log: [], journal: [], npcs: [], lieux: [], persos: [], requests: [], roster: {}, gifts: [] });
 
 // ---------- Comptes : argent du groupe gardé ailleurs, dettes, projets ----------
 // bal (en cuivre) : dépôt = ce qui est gardé ; on nous doit = ce qu'on attend ; on doit = ce qu'on doit ;
@@ -111,6 +111,7 @@ const OP_CAT = {
   carrierAdd: 'materiel', carrierEdit: 'materiel', carrierDel: 'materiel', saddle: 'materiel', harness: 'materiel',
   'p:lend': 'persos', 'p:unlend': 'persos',
   'r:add': 'achats', 'r:edit': 'achats', 'r:status': 'achats', 'r:order': 'achats', 'r:pay': 'achats', 'r:unpay': 'achats', 'r:buy': 'achats', 'r:unbuy': 'achats', 'r:deliver': 'achats', 'r:del': 'achats', 'r:vote': 'achats', 'r:rank': 'achats',
+  'g:give': 'materiel', 'g:back': 'materiel', 'g:recv': 'materiel',
 };
 export function applyOp(s, op) {
   const e = applyOp0(s, op);
@@ -133,6 +134,30 @@ function applyOp0(s, op) {
     const p = (s.persos || []).find((x) => x.id === op.id);
     s.persos = (s.persos || []).filter((x) => x.id !== op.id);
     return { text: p ? `${p.name} n’est plus prêté au groupe` : '', changed: true };
+  }
+  // Personnages du groupe qui ont une fiche (chaque appareil annonce les siens) : pour savoir à qui donner
+  if (op.t === 'ro:set') { s.roster ||= {}; s.roster[op.cid] = op.v; return { text: '', changed: true }; }
+  if (op.t === 'ro:del') { s.roster ||= {}; delete s.roster[op.cid]; return { text: '', changed: true }; }
+  // Dons entre personnages : l'objet attend dans le groupe, la fiche du destinataire le reçoit sur l'appareil de son joueur
+  if (op.t.startsWith('g:')) {
+    s.gifts ||= [];
+    const gift = () => s.gifts.find((x) => x.id === op.id);
+    const what = (x) => `${x.item.name}${qtyTxt(x.item.qty)}`;
+    if (op.t === 'g:give') {
+      s.gifts.push(op.gift);
+      return { text: `${op.gift.fromName} donne ${what(op.gift)} à ${op.gift.toName}`, undo: { t: 'g:back', id: op.gift.id } };
+    }
+    if (op.t === 'g:back') {
+      const x = gift() || fail('Déjà reçu : le destinataire doit le rendre lui-même');
+      [x.to, x.from] = [x.from, x.to]; [x.toName, x.fromName] = [x.fromName, x.toName]; x.back = !x.back;
+      return { text: '' };
+    }
+    if (op.t === 'g:recv') {
+      const x = gift() || fail('Déjà reçu');
+      s.gifts = s.gifts.filter((y) => y.id !== op.id);
+      return { text: x.back ? `${what(x)} revient à ${x.toName} (don annulé)` : `${x.toName} reçoit ${what(x)}${x.fromName ? ` (de ${x.fromName})` : ''}` };
+    }
+    fail('Opération inconnue');
   }
   // Demandes d'achat (liste de courses du groupe) : votes, commandes avec avances, achat payé par la caisse
   if (op.t.startsWith('r:')) {

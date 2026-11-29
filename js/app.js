@@ -2957,8 +2957,46 @@ function reqBuyDialog(r) {
     } }],
   });
 }
-// Achats du groupe pour un de mes personnages : rangés dans sa fiche (sur l'appareil de son joueur)
+// Où un objet du sac peut aller : autres personnages du groupe (don), personnages sans fiche, montures et véhicules
+function giveTargets(c) {
+  const g = G(); const ro = group.shared ? Object.entries(g.roster || {}).filter(([cid]) => cid !== c.id) : [];
+  return [
+    ...ro.map(([cid, x]) => [`g:${cid}`, `🎁 Donner à ${x.name}${x.player ? ` (${x.player})` : ''}`]),
+    ...g.carriers.filter(isPerso).map((k) => [k.id, `🎁 Donner à ${k.name} (sans fiche)`]),
+    ...g.carriers.filter((k) => !isPerso(k)).map((k) => [k.id, `${carrierEmoji(k)} Ranger : ${k.name}`]),
+  ];
+}
+// Chaque appareil annonce au groupe ses personnages (nom, joueur), pour qu'on puisse leur donner des objets
+function publishRoster() {
+  if (!group.shared || ui.guest) return;
+  const ro = G().roster || {};
+  for (const ch of store.list()) {
+    if (ch.stub || !inActiveGroup(ch)) continue;
+    const v = { name: ch.name || 'Sans nom', player: author(), owner: cloud.uid() || '' };
+    const cur = ro[ch.id];
+    if (cur && cur.name === v.name && cur.player === v.player) continue;
+    try { group.apply({ t: 'ro:set', cid: ch.id, v }, ch.name); } catch { /* hors ligne : on réessaiera */ }
+  }
+}
+// Objets donnés à un de mes personnages : rangés dans son sac
+function receiveGifts() {
+  let n = 0;
+  for (const x of [...(G().gifts || [])]) {
+    const ch = store.list().find((y) => y.id === x.to); if (!ch) continue;
+    try { group.apply({ t: 'g:recv', id: x.id }, ch.name); } catch { continue; }
+    ch.items.push({ name: x.item.name, qty: +x.item.qty || 1, weight: +x.item.weight || 0, notes: x.item.notes || '', worn: false });
+    ch.updatedAt = Date.now(); store.save();
+    toast(x.back ? `↩ ${x.item.name} revient dans le sac de ${ch.name} (don annulé)` : `🎁 ${ch.name} reçoit ${x.item.name}${+x.item.qty > 1 ? ` ×${x.item.qty}` : ''} de ${x.fromName}`);
+    n++;
+  }
+  return n;
+}
 function deliverPurchases() {
+  publishRoster();
+  return deliverBought() + receiveGifts();
+}
+// Achats du groupe pour un de mes personnages : rangés dans sa fiche (sur l'appareil de son joueur)
+function deliverBought() {
   const list = (G().requests || []).filter((r) => r.status === 'achetee' && r.forId && !r.delivered);
   let n = 0;
   for (const r of list) {
@@ -3504,7 +3542,7 @@ function editItem(i) {
       ${F.area('notes', 'Notes', it.notes)}
       ${F.check('worn', 'Porté sur soi (ne compte pas : armure portée, vêtements…)', it.worn, 'full')}
       ${i < 0 ? buyCheck() : ''}
-      ${i >= 0 && G().carriers.length ? F.select('dest', 'Ranger dans le matériel du groupe', '', [['', '— Garder dans mon sac —'], ...G().carriers.map((k) => [k.id, `${carrierEmoji(k)} ${k.name}`])], 'full') : ''}
+      ${i >= 0 && giveTargets(c).length ? F.select('dest', 'Ranger dans le groupe ou donner', '', [['', '— Garder dans mon sac —'], ...giveTargets(c)], 'full') + (+it.qty > 1 ? F.num('destQty', 'Combien', it.qty) : '') : ''}
     </div>`,
     actions: [
       ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.items.splice(i, 1); commit(); } }, 'spacer'] : []),
@@ -3518,8 +3556,17 @@ function editItem(i) {
         Object.assign(it, { name: f.name.value.trim() || 'Objet', qty: Math.max(1, num(f.qty.value)), weight: num(f.weight.value), notes: f.notes.value.trim(), worn: f.worn.checked });
         if (i < 0) c.items.push(it);
         if (f.dest?.value) {
-          const k = G().carriers.find((x) => x.id === f.dest.value);
-          if (gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), name: it.name, qty: it.qty, weight: it.weight, notes: it.notes } }, `${it.name} rangé : ${k.name}`)) c.items.splice(i, 1);
+          const n = clamp(f.destQty ? num(f.destQty.value) : it.qty, 1, it.qty);
+          const moved = { name: it.name, qty: n, weight: it.weight, notes: it.notes };
+          let ok = false;
+          if (f.dest.value.startsWith('g:')) {
+            const cid = f.dest.value.slice(2); const to = G().roster?.[cid];
+            ok = to && gApply({ t: 'g:give', gift: { id: R.uid(), from: c.id, fromName: c.name, to: cid, toName: to.name, item: moved, at: Date.now() } }, `🎁 ${it.name} donné à ${to.name}`);
+          } else {
+            const k = G().carriers.find((x) => x.id === f.dest.value);
+            ok = k && gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...moved } }, isPerso(k) ? `🎁 ${it.name} donné à ${k.name}` : `${it.name} rangé : ${k.name}`);
+          }
+          if (ok) { if (n < it.qty) it.qty -= n; else c.items.splice(i, 1); }
         }
         commit();
       } },
@@ -4260,6 +4307,7 @@ const A = {
         if (asMJ) { if (isMJ()) await cloud.setGroupMJ(sh.id, '', '').catch(() => {}); setMjActive(false); await group.leave(); render(); toast('Groupe quitté'); return; }
         if (c && !ui.guest && !ui.mjView) {
           if (lentHere(c)) { group.apply({ t: 'p:unlend', id: c.id }, c.name); cloud.deletePerso(sh.id, c.id).catch(() => {}); }
+          try { group.apply({ t: 'ro:del', cid: c.id }, c.name); } catch { /* déjà retiré */ }
           delete c.lentTo; delete c.groupId; c.updatedAt = Date.now(); store.save();
         }
         const stillMine = store.list().some((x) => x.groupId === sh.id);

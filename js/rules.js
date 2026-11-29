@@ -377,6 +377,8 @@ export function upgradeGroup(g) {
   g.carriers ??= [];
   g.accounts ??= [];
   g.requests ??= [];
+  g.roster ??= {};
+  g.gifts ??= [];
   g.carriers.forEach((k) => { k.id ||= uid(); k.items ??= []; k.pulledBy ??= []; k.saddlebags ??= 0; k.items.forEach((it) => { it.id ||= uid(); }); });
   return g;
 }
