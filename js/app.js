@@ -1311,6 +1311,7 @@ function viewProg(c) {
       </div>
       ${ui.guest ? `<p class="small muted">🎭 Tu joues ce personnage à la place de son joueur : réponds aux questions pour lui. C’est <b>son joueur</b> qui placera les coches et fera les jets d’amélioration.</p>${c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} en attente de son joueur.</p>` : ''}`
         : c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} à placer : passe en mode <b>Progression</b> et touche les compétences dans la Fiche. <button class="btn small gold" data-act="setMode" data-m="prog">Placer</button></p>` : ''}
+      ${isFree() && !ui.guest ? `<div class="marks-adjust"><span class="small">Coches en réserve <small class="muted">(correction en mode libre)</small></span><div class="step"><button data-act="marksAdjust" data-d="-1" ${c.pendingMarks ? '' : 'disabled'} aria-label="Retirer une coche">−</button><span class="val">${+c.pendingMarks || 0}</span><button data-act="marksAdjust" data-d="1" aria-label="Ajouter une coche">+</button></div></div>` : ''}
     </section>
     <section class="card">
       <h2>Compétences cochées</h2>
@@ -3985,6 +3986,16 @@ const A = {
         toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`);
       } }],
     });
+  },
+  // Mode libre : corriger le nombre de coches à placer
+  marksAdjust(el) {
+    if (!isFree() || ui.guest) return;
+    const c = C(); const d = +el.dataset.d;
+    const n = Math.max(0, (+c.pendingMarks || 0) + d);
+    if (n === (+c.pendingMarks || 0)) return;
+    c.pendingMarks = n;
+    logEntry(c, `Correction : ${d > 0 ? '+1' : '−1'} coche à placer (${n} en réserve)`);
+    commit();
   },
   advanceRolls() {
     if (ui.guest) { toast('C’est son joueur qui fera les jets d’amélioration'); return; }

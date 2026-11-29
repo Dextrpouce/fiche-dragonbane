@@ -925,3 +925,4 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .map-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .map-empty { padding: 30px 10px; }
 .jmap-msg[hidden] { display: none; }
+.marks-adjust { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(120, 90, 40, .35); }

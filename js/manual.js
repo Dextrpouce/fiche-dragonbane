@@ -54,7 +54,7 @@ export const MANUAL = [
       <li>Passe en mode <b>Progression</b> et touche les compétences à cocher.</li>
       <li>Touche <b>Jets d’amélioration</b> : D20 plus grand que le niveau = +1 (18 au plus).</li>
     </ol>
-    <p>Une erreur ? Le bouton <b>↶</b> de l’historique annule la dernière opération.</p>`],
+    <p>Une erreur ? Le bouton <b>↶</b> de l’historique annule la dernière opération. En <b>mode libre</b>, l’onglet Progrès affiche aussi « Coches en réserve » avec − et + pour corriger le nombre de coches à placer (la correction est notée dans l’historique).</p>`],
   ['Carnet', `
     <p>Identité, faiblesse, apparence, souvenir, compagnons et notes libres. L’identité se modifie en mode libre.</p>`],
   ['Journal', `
