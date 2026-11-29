@@ -1998,7 +1998,7 @@ function placeCards(j) {
     const seen = placeSessions(j, l.id);
     const img = placeImg(l);
     const npcs = (l.npcIds || []).map((id) => npcOf(j, id)).filter(Boolean);
-    return `<article class="npc-card place-card" data-pres="lieu:${l.id}" data-search="${esc(R.norm([l.name, kind, l.where, l.notes, ...npcs.map((n) => n.name)].join(' ')))}">
+    return `<article class="npc-card place-card ${l.done ? 'done' : ''}" data-pres="lieu:${l.id}" data-search="${esc(R.norm([l.name, kind, l.where, l.notes, ...npcs.map((n) => n.name)].join(' ')))}">${l.done ? '<span class="done-badge">✓ Terminé</span>' : ''}
       <button class="place-main" data-act="placeOpen" data-id="${l.id}">
         ${img ? `<span class="place-img" style="background-image:url('${img}')"></span>` : ''}
         <span class="npc-txt"><b>${ico} ${esc(l.name)}</b><small>${esc(kind)}${l.where ? ` · ${esc(l.where)}` : ''}</small></span>
@@ -2045,6 +2045,7 @@ function placeDialog(lieu, linkTo = null) {
       ${j.npcs.length ? `<p class="small"><b>PNJ sur place</b></p><div class="place-npcs">${j.npcs.map((n) => `<label class="check"><input type="checkbox" name="npc_${n.id}" ${(cur.npcIds || []).includes(n.id) ? 'checked' : ''}><span>${esc(n.name)}</span></label>`).join('')}</div>` : ''}
       ${isMJ() ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea name="mjnote" rows="3">${esc(lieu ? store.mjNote(group.shared.id, 'l', lieu.id) : '')}</textarea></div>` : ''}
       ${lieu ? mjSecretBlock('l', lieu.id) : ''}
+      <label class="check"><input type="checkbox" name="done" ${lieu?.done ? 'checked' : ''}><span>✓ Lieu terminé : plus rien à y faire (grisé sur la carte)</span></label>
       ${lieu?.pin ? '<label class="check"><input type="checkbox" name="noPin"><span>Retirer l’épingle de la carte</span></label>' : ''}
       ${seen.length ? `<p class="small muted">Visité : ${seen.map((s) => `Session ${s.n}${s.title ? ` (${esc(s.title)})` : ''}`).join(', ')}</p>` : ''}
       ${img ? '<label class="check"><input type="checkbox" name="noPhoto"><span>Retirer l’image</span></label>' : ''}
@@ -2060,7 +2061,7 @@ function placeDialog(lieu, linkTo = null) {
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         const name = f.name.value.trim();
         if (!name) { toast('Donne un nom au lieu'); return false; }
-        const v = { name, kind: f.kind.value, where: f.where.value.trim(), notes: f.notes.value.trim(), npcIds: j.npcs.filter((n) => f[`npc_${n.id}`]?.checked).map((n) => n.id) };
+        const v = { name, kind: f.kind.value, where: f.where.value.trim(), notes: f.notes.value.trim(), npcIds: j.npcs.filter((n) => f[`npc_${n.id}`]?.checked).map((n) => n.id), done: !!f.done?.checked };
         if (f.noPhoto?.checked) {
           if (cur.photo) media.remove(cur.photo);
           v.photo = null;
@@ -2130,7 +2131,7 @@ function viewJournal(c) {
         ${j.map ? `<button class="btn block ${ui.mapPlace ? 'gold' : ''}" data-act="mapPlace">📍 ${ui.mapPlace ? 'Touche la carte… (annuler)' : 'Placer un lieu'}</button>` : ''}
         <button class="btn ghost small" data-act="mapUpload">${icon('upload')} ${j.map ? 'Changer l’image de la carte' : 'Choisir l’image de la carte'}</button>
         <p class="small muted">${sh ? 'La carte est partagée avec le groupe : chacun peut y placer les lieux du journal.' : 'Carte du journal personnel : l’image reste sur cet appareil.'} Touche une épingle pour ouvrir la fiche du lieu. Glisse pour te déplacer, pince ou molette pour zoomer.</p>
-        ${placed.length ? `<div class="map-list">${[...placed].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((l) => `<button class="chip" data-act="mapFocus" data-id="${l.id}">${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}</button>`).join('')}</div>` : ''}
+        ${placed.length ? `<div class="map-list">${[...placed].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((l) => `<button class="chip ${l.done ? 'done' : ''}" data-act="mapFocus" data-id="${l.id}">${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}${l.done ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
       </section>
       <section class="card j-map-card">${mapHtml(j)}</section>
     </div>`;
@@ -2231,7 +2232,7 @@ function stopSketchWatch() { sketchWatch?.(); sketchWatch = null; }
 // ---------- Carte de campagne ----------
 function mapHtml(j) {
   if (!j.map) return `<div class="empty map-empty"><p>Pas encore de carte.</p><p class="small muted">Choisis une image (JPEG ou PNG) : la carte de votre campagne, celle du livre ou un plan dessiné. Vous y placerez ensuite les lieux du journal.</p><button class="btn" data-act="mapUpload">${icon('upload')} Choisir l’image</button></div>`;
-  const pins = j.lieux.filter((l) => l.pin).map((l) => `<button class="map-pin ${ui.mapFocusId === l.id ? 'focus' : ''}" style="left:${l.pin.x * 100}%;top:${l.pin.y * 100}%" data-pin="${l.id}" title="${esc(l.name)}"><span>${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]}</span><small>${esc(l.name)}</small></button>`).join('');
+  const pins = j.lieux.filter((l) => l.pin).map((l) => `<button class="map-pin ${ui.mapFocusId === l.id ? 'focus' : ''} ${l.done ? 'done' : ''}" style="left:${l.pin.x * 100}%;top:${l.pin.y * 100}%" data-pin="${l.id}" title="${esc(l.name)}${l.done ? ' (terminé)' : ''}"><span>${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]}</span><small>${esc(l.name)}</small></button>`).join('');
   return `<div class="jmap ${ui.mapFull ? 'full' : ''} ${ui.mapPlace ? 'placing' : ''}">
     <div class="jmap-tools"><button class="sk-btn" data-act="mapZoom" data-d="1" title="Zoomer">${icon('plus')}</button><button class="sk-btn" data-act="mapZoom" data-d="-1" title="Dézoomer">−</button><button class="sk-btn" data-act="mapZoom" data-d="0" title="Toute la carte">⤢</button>
       <span class="spacer"></span>${ui.mapFull ? `<button class="btn small ${ui.mapPlace ? 'gold' : 'ghost'}" data-act="mapPlace">📍</button>` : ''}<button class="btn small" data-act="mapFull">${icon('expand')} ${ui.mapFull ? 'Fermer' : 'Plein écran'}</button></div>

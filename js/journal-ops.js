@@ -6,7 +6,7 @@
 const fail = (msg) => { throw Object.assign(new Error(msg), { invalid: true }); };
 const FIELDS = ['title', 'date', 'summary', 'places', 'loot', 'npcs'];
 const NPC_FIELDS = ['name', 'role', 'place', 'attitude', 'notes', 'photo', 'portrait'];
-const PLACE_FIELDS = ['name', 'kind', 'where', 'notes', 'photo', 'npcIds'];
+const PLACE_FIELDS = ['name', 'kind', 'where', 'notes', 'photo', 'npcIds', 'done']; // done : lieu terminé (grisé sur la carte)
 const short = (t) => ((t || '').length > 60 ? `${t.slice(0, 57)}…` : t || '');
 const LABEL = { title: 'titre', date: 'date', summary: 'résumé', places: 'notes de lieux', loot: 'butin', npcs: 'notes PNJ' };
 // Historique : chaque ligne porte son type (session, pnj, lieu, piste) pour les filtres de l'historique.
