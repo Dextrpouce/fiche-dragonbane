@@ -965,13 +965,13 @@ function saleCard(g) {
     <h2>À vendre</h2>
     ${list.length ? list.map(({ k, it }) => `<div class="sale-row">
         <span class="sale-main" data-act="gItem" data-k="${k.id}" data-id="${it.id}"><b>${esc(it.name)}${+it.qty > 1 ? ` ×${it.qty}` : ''}</b>${gearTag(it)}<small>${carrierIcon(k)} ${esc(k.name)}${+it.value && +it.qty > 1 ? ` · ${fmtMoney(+it.value)} pièce` : ''}</small></span>
-        <span class="sale-val">${+it.value ? fmtMoney(+it.value * (+it.qty || 1)) : bookPrice(it.name) ? `<button class="btn small ghost" data-act="gEstimate" data-k="${k.id}" data-id="${it.id}" title="Prix du livre : ${fmtMoney(bookPrice(it.name))} pièce">📖 Estimer</button>` : '<span class="muted">à estimer</span>'}</span>
-        ${barter ? `<button class="btn small ghost" data-act="gBarter" data-k="${k.id}" data-id="${it.id}" title="Jet de Marchandage puis vente">🎲</button>` : ''}
+        <span class="sale-val">${+it.value ? fmtMoney(+it.value * (+it.qty || 1)) : '<span class="muted">à estimer</span>'}</span>
+        ${barter ? `<button class="btn small ghost" data-act="gAppraise" data-k="${k.id}" data-id="${it.id}" title="Jet de Marchandage pour estimer sa valeur">🔍</button><button class="btn small ghost" data-act="gBarter" data-k="${k.id}" data-id="${it.id}" title="Jet de Marchandage pour en tirer un meilleur prix, puis vente">🎲</button>` : ''}
         <button class="btn small gold" data-act="gSell" data-k="${k.id}" data-id="${it.id}">Vendu</button>
       </div>`).join('')
       : '<div class="empty">Rien à vendre. Touche un objet d’une monture ou du char et coche « À vendre ».</div>'}
     ${list.length ? `<div class="sale-total"><span>Valeur estimée</span><b>${fmtMoney(total)}</b></div>${unknown ? `<p class="small muted">${unknown} objet${unknown > 1 ? 's' : ''} sans estimation.${guessable > 1 ? ` <button class="linkish" data-act="gEstimateAll">📖 Estimer les ${guessable} connus du livre</button>` : ''}</p>` : ''}` : ''}
-    ${list.length && barter ? `<p class="small muted hint">🎲 : jet de Marchandage de ${esc(C().name)}. Réussite : +20 % · Dragon : prix doublé · Démon : le marchand refuse la vente.</p>` : ''}
+    ${list.length && barter ? `<p class="small muted hint">Jets de Marchandage de ${esc(C().name)} · 🔍 <b>estimer</b> la valeur (règle maison, le livre n’en prévoit pas : réussite, tu connais le juste prix) · 🎲 <b>marchander</b> en vendant (réussite : +20 %, Dragon : prix doublé, Démon : le marchand refuse).</p>` : ''}
   </section>`;
 }
 // Prix du livre (liste de matériel, armes, armures) pour un objet de ce nom, par pièce
@@ -983,6 +983,32 @@ function bookPrice(name) {
   return 0;
 }
 const canBarter = () => { const c = C(); return !!c && !c.stub && !ui.mjView && !!c.skills.find((x) => x.id === 'marchandage'); };
+// Estimer un objet : jet de Marchandage (le livre n'a pas de compétence d'estimation ; c'est la plus proche)
+function appraiseItem(k, it) {
+  const c = C(); const sk = c.skills.find((x) => x.id === 'marchandage'); if (!sk) return;
+  const book = bookPrice(it.name); let ok = false;
+  openRoll({ title: `Estimer : ${it.name}`, target: sk.value, attr: sk.attr, skill: sk,
+    note: book ? 'Réussite : tu connais son juste prix (celui du livre).' : 'Réussite : le MJ te donne sa vraie valeur. Échec : il peut te donner une valeur fausse.',
+    next: { label: book ? '💾 Garder cette estimation' : '✏️ Noter la valeur', onClick: () => setTimeout(() => {
+      if (book && ok) { gApply({ t: 'itemEdit', k: k.id, id: it.id, v: { value: book } }, `${it.name} : ${fmtMoney(book)} pièce`); return; }
+      valueDialog(k, it);
+    }) },
+    onResult: (r, st) => {
+      ok = r.success;
+      st.msg += r.success ? (book ? ` <b>Valeur : ${fmtMoney(book)} pièce${+it.qty > 1 ? ` (${fmtMoney(book * it.qty)} les ${it.qty})` : ''}.</b>` : ' <b>Le MJ te donne sa vraie valeur.</b>')
+        : r.demon ? ' <b>Démon : tu te trompes lourdement</b> (le MJ te donne une valeur fausse).' : ' Échec : tu n’arrives pas à l’estimer.';
+    } });
+}
+function valueDialog(k, it) {
+  openDialog({
+    title: `Valeur : ${it.name}`,
+    body: `${coinFields('v_', it.value, 'Valeur estimée (par pièce)')}<p class="small muted">La valeur annoncée par le MJ.</p>`,
+    actions: [cancel, { label: 'Enregistrer', primary: true, onClick: (f) => {
+      const v = totalCopper(readCoins(f, 'v_'));
+      return gApply({ t: 'itemEdit', k: k.id, id: it.id, v: { value: v } }, `${it.name} : ${fmtMoney(v)} pièce`) && undefined;
+    } }],
+  });
+}
 // Jet de Marchandage, puis la fenêtre de vente avec le prix ajusté
 function barterSale(k, it) {
   const c = C(); const sk = c.skills.find((x) => x.id === 'marchandage'); if (!sk) return;
@@ -4434,6 +4460,7 @@ const A = {
   gItem(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); if (it) groupItemDialog(k, it); },
   gAddItem(el) { groupAddItemDialog(G().carriers.find((x) => x.id === el.dataset.k)); },
   gBarter(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); if (it) barterSale(k, it); },
+  gAppraise(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); if (it) appraiseItem(k, it); },
   gEstimate(el) { const k = G().carriers.find((x) => x.id === el.dataset.k); const it = k?.items.find((x) => x.id === el.dataset.id); const p = it && bookPrice(it.name); if (p) gApply({ t: 'itemEdit', k: k.id, id: it.id, v: { value: p } }, `${it.name} : ${fmtMoney(p)} pièce (prix du livre)`); },
   gEstimateAll() {
     let n = 0;
