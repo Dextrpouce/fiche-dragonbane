@@ -84,6 +84,18 @@ export function applyJournalOp(s, op) {
       l.npcIds = op.on ? [...ids, n.id] : ids.filter((id) => id !== n.id);
       return ok(op.on ? `${n.name} : se trouve à ${l.name}` : `${n.name} : n’est plus à ${l.name}`);
     }
+    // Mort d'un PNJ : dead, circonstances (deathNote) et session (deathSid) ; dead: false le ramène à la vie
+    case 'j:npcDeath': {
+      const n = npc(op.nid);
+      const was = !!n.dead;
+      n.dead = !!op.dead;
+      if (n.dead) { n.deathNote = op.note || ''; n.deathSid = op.sid || ''; } else { delete n.deathNote; delete n.deathSid; }
+      mark(n, 'fiche');
+      const x = n.dead && n.deathSid ? s.journal.find((y) => y.id === n.deathSid) : null;
+      if (n.dead && !was) return ok(`💀 ${n.name} est mort${x ? ` (session ${x.n})` : ''}${n.deathNote ? ` : ${short(n.deathNote)}` : ''}`);
+      if (!n.dead && was) return ok(`${n.name} n’est plus mort`);
+      return ok(`PNJ ${n.name} : circonstances de la mort modifiées`, `n|${op.nid}`);
+    }
     case 'j:npcLink': {
       const x = ses(op.sid); npc(op.nid); x.npcIds ||= [];
       if (x.npcIds.includes(op.nid)) return { text: '' };

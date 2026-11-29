@@ -2018,6 +2018,9 @@ const J_FIELDS = [['places', 'Lieux', 'Villages, ruines, chemins…', 3], ['loot
 // PNJ : registre du journal (j.npcs), relié aux sessions (session.npcIds)
 const NPC_ATT = { ami: ['Allié', 'good'], neutre: ['Neutre', ''], hostile: ['Hostile', 'bad'], inconnu: ['Inconnu', 'muted'] };
 const npcOf = (j, id) => j.npcs.find((n) => n.id === id);
+// PNJ mort : 💀 devant son nom, partout où il apparaît
+const npcName = (n) => `${n.dead ? '💀 ' : ''}${esc(n.name)}`;
+const deathLine = (j, n) => { const x = n.deathSid ? j.journal.find((y) => y.id === n.deathSid) : null; return `💀 Mort${x ? ` (session ${x.n})` : ''}${n.deathNote ? ` : ${esc(n.deathNote)}` : ''}`; };
 const npcSessions = (j, id) => j.journal.filter((s) => (s.npcIds || []).includes(id)).sort((a, b) => a.n - b.n);
 // Lieux où se trouve un PNJ (la liste est tenue par le lieu : lieu.npcIds)
 const npcPlaces = (j, id) => (j.lieux || []).filter((l) => (l.npcIds || []).includes(id)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
@@ -2028,15 +2031,16 @@ const npcFace = (n, cls = '') => (npcImg(n) ? `<span class="npc-face ${cls}" sty
   : `<span class="npc-face ${cls} initial">${esc((n.name || '?').trim().charAt(0).toUpperCase())}</span>`);
 function npcCards(j) {
   if (!j.npcs.length) return '<div class="empty">Aucun PNJ pour l’instant. Crée-les ici ou depuis une session (« PNJ rencontrés »).</div>';
-  return `<div class="npc-grid">${[...j.npcs].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((n) => {
+  return `<div class="npc-grid">${[...j.npcs].sort((a, b) => !!a.dead - !!b.dead || a.name.localeCompare(b.name, 'fr')).map((n) => {
     const [att, cls] = NPC_ATT[n.attitude] || NPC_ATT.inconnu;
     const seen = npcSessions(j, n.id); const at = npcPlaces(j, n.id);
-    return `<article class="npc-card" data-pres="npc:${n.id}" data-search="${esc(R.norm([n.name, n.role, n.place, n.notes, ...at.map((l) => l.name)].join(' ')))}">
+    return `<article class="npc-card ${n.dead ? 'dead' : ''}" data-pres="npc:${n.id}" data-search="${esc(R.norm([n.name, n.role, n.place, n.notes, n.dead ? 'mort' : '', n.deathNote, ...at.map((l) => l.name)].join(' ')))}">
       <button class="npc-main" data-act="npcOpen" data-id="${n.id}">
         ${npcFace(n)}
-        <span class="npc-txt"><b>${esc(n.name)}</b><small>${esc(n.role || '')}</small></span>
-        <span class="tag npc-att ${cls}">${att}</span>
+        <span class="npc-txt"><b>${npcName(n)}</b><small>${esc(n.role || '')}</small></span>
+        ${n.dead ? '<span class="tag npc-att dead">Mort</span>' : `<span class="tag npc-att ${cls}">${att}</span>`}
       </button>
+      ${n.dead ? `<p class="small npc-death">${deathLine(j, n)}</p>` : ''}
       ${at.length ? `<div class="npc-seen"><small class="muted">Se trouve à :</small>${at.map(placeChip).join('')}</div>` : ''}
       ${n.place ? `<p class="small npc-place">📍 ${esc(n.place)}</p>` : ''}
       ${n.notes ? `<p class="small npc-notes">${esc(n.notes)}</p>` : ''}
@@ -2081,6 +2085,11 @@ function npcDialog(npc, linkTo = null) {
       ${isMJ() ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea name="mjnote" rows="3">${esc(npc ? store.mjNote(group.shared.id, 'n', npc.id) : '')}</textarea></div>` : ''}
       ${npc ? mjSecretBlock('n', npc.id) : ''}
       ${seen.length ? `<p class="small muted">Rencontré : ${seen.map((s) => `Session ${s.n}${s.title ? ` (${esc(s.title)})` : ''}`).join(', ')}</p>` : ''}
+      ${npc ? `<label class="check"><input type="checkbox" name="dead" ${cur.dead ? 'checked' : ''}><span>💀 <b>Mort</b>${jShared() ? ' (annoncé dans l’historique du groupe)' : ''}</span></label>
+      <div class="fields death-fields" ${cur.dead ? '' : 'hidden'}>
+        ${F.text('deathNote', 'Comment, par qui (facultatif)', cur.deathNote || '', '', 'placeholder="Ex. Tué par Fermer au gué"')}
+        ${F.select('deathSid', 'Pendant la session', cur.dead ? cur.deathSid || '' : (ui.jSession || [...j.journal].sort((a, b) => b.n - a.n)[0]?.id || ''), [['', '—'], ...[...j.journal].sort((a, b) => b.n - a.n).map((x) => [x.id, `Session ${x.n}${x.title ? ` — ${x.title}` : ''}`])])}
+      </div>` : ''}
       ${img ? '<label class="check"><input type="checkbox" name="noPhoto"><span>Retirer l’image</span></label>' : ''}
       <div class="npc-zoom" hidden><img alt=""><small>Touche pour fermer</small></div>`,
     actions: [
@@ -2110,6 +2119,14 @@ function npcDialog(npc, linkTo = null) {
         if (f.secret) { const c = C(); const t = f.secret.value.trim(); if (t) c.secret.n[nid] = t; else delete c.secret.n[nid]; c.updatedAt = Date.now(); store.save(); }
         if (isNew) jApply({ t: 'j:npcAdd', npc: { id: nid, ...v }, sid: linkTo });
         else { const p = protectEdit(cur, npcOf(J(), nid), v, 'fiche'); if (Object.keys(p).length) jApply({ t: 'j:npcSet', nid, v: p }); }
+        // Mort : une opération à part, pour l'annoncer dans l'historique
+        if (npc && f.dead) {
+          const d = { dead: f.dead.checked, note: f.dead.checked ? f.deathNote.value.trim() : '', sid: f.dead.checked ? f.deathSid.value : '' };
+          if (d.dead !== !!cur.dead || (d.dead && (d.note !== (cur.deathNote || '') || d.sid !== (cur.deathSid || '')))) {
+            jApply({ t: 'j:npcDeath', nid, ...d });
+            if (d.dead !== !!cur.dead) toast(d.dead ? `💀 ${name} est mort` : `${name} revient à la vie`);
+          }
+        }
         // Lieux cochés : une opération par changement (même nom déjà connu : le PNJ existant a été repris)
         const jj = J(); const real = npcOf(jj, nid) || jj.npcs.find((x) => R.norm(x.name) === R.norm(name));
         if (real) for (const l of jj.lieux) {
@@ -2126,6 +2143,7 @@ function npcDialog(npc, linkTo = null) {
         } catch (e) { toast(e.message || 'Image illisible'); }
       });
       f.querySelectorAll('[data-npc-pick]').forEach((b) => { b.onclick = () => pick(b.dataset.npcPick === 'cam'); });
+      if (f.dead) f.dead.onchange = () => { f.querySelector('.death-fields').hidden = !f.dead.checked; };
       // Toucher l'image : la voir en grand (ou en choisir une s'il n'y en a pas)
       const zoom = f.querySelector('.npc-zoom');
       f.querySelector('[data-npc-photo]').onclick = () => {
@@ -2162,7 +2180,7 @@ function placeCards(j) {
       ${mjSecretBlock('l', l.id)}
       ${jEd(l, 'fiche')}
       ${J().map ? `<div class="npc-seen">${l.pin ? `<button class="chip" data-act="mapFocus" data-id="${l.id}">🗺️ Voir sur la carte</button><button class="chip" data-act="mapPlaceFor" data-id="${l.id}" title="Toucher ensuite le bon endroit sur la carte">📍 Déplacer</button>` : `<button class="chip pin-add" data-act="mapPlaceFor" data-id="${l.id}">📍 Placer sur la carte</button>`}</div>` : ''}
-      ${npcs.length ? `<div class="npc-seen"><small class="muted">PNJ sur place :</small>${npcs.map((n) => `<button class="chip" data-act="npcOpen" data-id="${n.id}">${esc(n.name)}</button>`).join('')}</div>` : ''}
+      ${npcs.length ? `<div class="npc-seen"><small class="muted">PNJ sur place :</small>${npcs.map((n) => `<button class="chip ${n.dead ? 'dead' : ''}" data-act="npcOpen" data-id="${n.id}">${npcName(n)}</button>`).join('')}</div>` : ''}
       ${seen.length ? `<div class="npc-seen"><small class="muted">Visité :</small>${seen.map((s) => `<button class="chip" data-act="jGoSession" data-id="${s.id}" title="${esc(s.title || '')}">S${s.n}</button>`).join('')}</div>` : ''}
     </article>`;
   }).join('')}</div>`;
@@ -2202,7 +2220,7 @@ function placeDialog(lieu, linkTo = null) {
         ${F.area('notes', group.shared ? 'Notes (partagées avec le groupe)' : 'Notes', cur.notes)}
         ${group.shared && !C().stub ? `<div class="field full j-secret"><label>🔒 Mes notes secrètes <small>visibles par toi${group.shared?.mj ? " et le MJ" : " seul"}</small></label><textarea name="secret" rows="2">${esc(C().secret.l[lieu?.id] || '')}</textarea></div>` : ''}
       </div>
-      ${j.npcs.length ? `<p class="small"><b>PNJ sur place</b></p><div class="place-npcs">${j.npcs.map((n) => `<label class="check"><input type="checkbox" name="npc_${n.id}" ${(cur.npcIds || []).includes(n.id) ? 'checked' : ''}><span>${esc(n.name)}</span></label>`).join('')}</div>` : ''}
+      ${j.npcs.length ? `<p class="small"><b>PNJ sur place</b></p><div class="place-npcs">${j.npcs.map((n) => `<label class="check"><input type="checkbox" name="npc_${n.id}" ${(cur.npcIds || []).includes(n.id) ? 'checked' : ''}><span>${npcName(n)}</span></label>`).join('')}</div>` : ''}
       ${isMJ() ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea name="mjnote" rows="3">${esc(lieu ? store.mjNote(group.shared.id, 'l', lieu.id) : '')}</textarea></div>` : ''}
       ${lieu ? mjSecretBlock('l', lieu.id) : ''}
       <label class="check"><input type="checkbox" name="done" ${lieu?.done ? 'checked' : ''}><span>✓ Lieu terminé : plus rien à y faire (grisé sur la carte)</span></label>
@@ -2247,6 +2265,7 @@ function placeDialog(lieu, linkTo = null) {
         } catch (e) { toast(e.message || 'Image illisible'); }
       });
       f.querySelectorAll('[data-npc-pick]').forEach((b) => { b.onclick = () => pick(b.dataset.npcPick === 'cam'); });
+      if (f.dead) f.dead.onchange = () => { f.querySelector('.death-fields').hidden = !f.dead.checked; };
       const zoom = f.querySelector('.npc-zoom');
       f.querySelector('[data-npc-photo]').onclick = () => {
         const src = f.dataset.photo || img;
@@ -2347,7 +2366,7 @@ function viewJournal(c) {
           <div class="field full"><label>Résumé ${jEd(cur, 'summary')}</label>${jField(sid, 'summary', cur.summary, 'rows="6" placeholder="Ce qui s’est passé…"', true)}</div>
           <div class="field j-npcs"><label>PNJ rencontrés</label>
             <div class="npc-chips">${(cur.npcIds || []).map((id) => npcOf(j, id)).filter(Boolean).map((n) => `<span class="npc-chip att-${n.attitude || 'inconnu'}">
-                <button data-act="npcOpen" data-id="${n.id}">${npcFace(n, 'mini')}${esc(n.name)}</button><button class="x" data-act="jNpcUnlink" data-id="${n.id}" aria-label="Retirer de la session">×</button></span>`).join('')}</div>
+                <button data-act="npcOpen" data-id="${n.id}">${npcFace(n, 'mini')}${npcName(n)}</button><button class="x" data-act="jNpcUnlink" data-id="${n.id}" aria-label="Retirer de la session">×</button></span>`).join('')}</div>
             <form class="quick-add" data-form="jNpc"><input name="n" list="npcNames" autocomplete="off" placeholder="Nom du PNJ (déjà croisé ou nouveau)"><button class="btn small" type="submit">${icon('plus')}</button></form>
             <datalist id="npcNames">${j.npcs.filter((n) => !(cur.npcIds || []).includes(n.id)).map((n) => `<option value="${esc(n.name)}">`).join('')}</datalist>
             ${cur.npcs ? `<label class="small muted">Notes</label>${jField(sid, 'npcs', cur.npcs, 'rows="2"', true)}` : ''}

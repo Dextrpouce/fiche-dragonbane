@@ -1043,3 +1043,9 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .magic-sum { color: #5b2f86; margin: 2px 0; }
 .vs-title { margin: 6px 0 0; font-weight: 600; }
 .fields > .full { grid-column: 1 / -1; }
+/* PNJ mort */
+.npc-card.dead { opacity: .75; }
+.npc-card.dead .npc-face { filter: grayscale(1); }
+.tag.npc-att.dead { background: rgba(40, 30, 25, .18); color: #3a2a20; }
+.npc-death { color: #5a3a2a; font-style: italic; margin: 2px 0; }
+.chip.dead { opacity: .7; }
