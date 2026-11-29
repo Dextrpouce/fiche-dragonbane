@@ -710,6 +710,8 @@ function shareCard() {
     </div>
   </section>`;
 }
+// Une ligne « Fiche en ligne » peut être retirée par son joueur, l'administrateur ou le MJ (personnage parti, supprimé…)
+const canDropRoster = (x) => !!cloud.uid() && (x.owner === cloud.uid() || isAdmin() || isMJ());
 // Personnages du groupe : ceux qui ont une fiche dans l'appli (annoncés par leur appareil) et ceux sans fiche (tenus sur papier)
 function partyList() {
   const g = G();
@@ -718,8 +720,8 @@ function partyList() {
   const paper = g.carriers.filter(isPerso);
   const kinProf = (x) => [x.kin, x.prof].filter(Boolean).join(' · ') || x.role || '';
   const rows = [
-    ...online.map((x) => `<div class="party-pc online">${face(x.thumb, x.name)}<span class="party-main"><b>${esc(x.name)}</b>${kinProf(x) ? `<small>${esc(kinProf(x))}</small>` : ''}
-      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span></span></div>`),
+    ...online.map((x) => { const del = canDropRoster(x); return `<${del ? `button data-act="gRosterDel" data-id="${esc(x.cid)}" aria-label="Retirer ${esc(x.name)} de la liste"` : 'div'} class="party-pc online">${face(x.thumb, x.name)}<span class="party-main"><b>${esc(x.name)}</b>${kinProf(x) ? `<small>${esc(kinProf(x))}</small>` : ''}
+      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span></span></${del ? 'button' : 'div'}>`; }),
     ...paper.map((k) => `<button class="party-pc paper" data-act="gEditCarrier" data-k="${k.id}" aria-label="Modifier ${esc(k.name)}">${face(k.image, k.name)}<span class="party-main"><b>${esc(k.name)}</b>${kinProf(k) ? `<small>${esc(kinProf(k))}</small>` : ''}
       <span class="party-tag"><span class="pill paper">Sans fiche</span>${k.player ? `<small>joué par ${esc(k.player)}</small>` : ''}</span></span></button>`),
   ];
@@ -1243,8 +1245,8 @@ function viewBiblio() {
       `${x.name} ${x.desc} ${cat}`)).join('')}`).join('');
   }
   if (sec === 'armures') {
-    content = [['Armures', 'armor'], ['Casques', 'helmet']].map(([g, k]) => `<h3>${g}</h3>${L.ARMORS.filter((a) => a.slot === k).map((a) => row(a.name, `Armure ${a.rating} · ${esc(a.cost)}`,
-      `${stats([['Valeur', a.rating], ['Prix', a.cost]])}<p class="small">${a.banes ? `Désavantage : ${esc(a.banes)}` : 'Aucun désavantage.'}</p>`, `${a.name} ${a.banes}`)).join('')}`).join('');
+    content = [['Armures', 'armor'], ['Casques', 'helmet']].map(([g, k]) => `<h3>${g}</h3>${L.ARMORS.filter((a) => a.slot === k).map((a) => row(a.name, `Armure ${a.rating}${R.vsText(a) ? ` (${R.vsText(a)})` : ''} · ${esc(a.cost)}`,
+      `${stats([['Valeur', a.rating], ['Prix', a.cost]])}<p class="small">${a.banes ? `Désavantage : ${esc(a.banes)}` : 'Aucun désavantage.'}${R.vsText(a) ? `<br>Règle optionnelle des types de dégâts : ${esc(R.vsText(a))}.` : ''}</p>`, `${a.name} ${a.banes}`)).join('')}`).join('');
   }
   if (sec === 'sorts' || sec === 'tours') {
     const src = sec === 'sorts' ? L.SPELLS : L.TRICKS;
@@ -3193,6 +3195,21 @@ function publishRoster() {
     if (cur && ['name', 'player', 'kin', 'prof', 'thumb'].every((f) => (cur[f] || '') === v[f])) continue;
     try { group.apply({ t: 'ro:set', cid: ch.id, v }, ch.name); } catch { /* hors ligne : on réessaiera */ }
   }
+  // Fantômes : un de mes personnages annoncé dans la liste, mais qui a quitté ce groupe ou a été supprimé
+  const me = cloud.uid();
+  if (!me) return;
+  for (const [cid, x] of Object.entries(ro)) {
+    if (x.owner !== me) continue;
+    const ch = store.list().find((y) => y.id === cid);
+    if (ch ? !inActiveGroup(ch) : store.isDeleted(cid)) { try { group.apply({ t: 'ro:del', cid }, x.name || 'Personnage'); } catch { /* déjà retiré */ } }
+  }
+}
+// Retire un personnage de la liste du groupe (et du prêt) ; envoie tout de suite si possible
+async function leaveRoster(c, gid) {
+  if (!group.shared || group.shared.id !== gid) return;
+  if (lentHere(c)) { try { group.apply({ t: 'p:unlend', id: c.id }, c.name); } catch { /* déjà rendu */ } cloud.deletePerso(gid, c.id).catch(() => {}); }
+  try { group.apply({ t: 'ro:del', cid: c.id }, c.name); } catch { /* déjà retiré */ }
+  await group.flush().catch(() => {});
 }
 // Objets donnés à un de mes personnages : rangés dans son sac
 function receiveGifts() {
@@ -3291,7 +3308,7 @@ function finishCreation(c, msg) {
 
 const pickOne = (arr) => arr[R.d(arr.length) - 1];
 const libWeapon = (name) => { const x = L.WEAPONS.find((w) => w.name === name); return x ? { name: x.name, skill: x.skill, damage: x.damage, bonus: x.bonus, strReq: x.str || 0, grip: x.grip, range: x.range, durability: x.dur, features: x.features, broken: false } : null; };
-const libArmor = (name) => { const x = L.ARMORS.find((a) => a.name === name); return x ? { name: x.name, rating: x.rating, banes: x.banes } : null; };
+const libArmor = (name) => { const x = L.ARMORS.find((a) => a.name === name); return x ? { name: x.name, rating: x.rating, banes: x.banes, vs: { ...(x.vs || {}) } } : null; };
 const libSpell = (x) => ({ name: x.name, school: x.school, rank: x.rank, prereq: x.prereq, req: x.req, time: x.time, range: x.range, duration: x.duration, desc: x.desc, power: x.power, prepared: false });
 // Texte d'un lot d'équipement (les armes au choix séparées par « ou »)
 const gearSetText = (set) => [...set.items.map((it) => (it.w ? [].concat(it.w).join(' ou ') : it.a || it.h || it.i)), `${set.food} rations`, `${set.silver} argent`].join(', ');
@@ -4256,7 +4273,7 @@ const A = {
   deleteCharacter() {
     if (ui.guest) { toast('Personnage prêté : seul son joueur peut le supprimer'); return; }
     const c = C();
-    confirmDialog('Supprimer le personnage', `Supprimer <b>${esc(c.name)}</b> sur tous tes appareils ? Pense à l’exporter d’abord si tu veux le garder.`, 'Supprimer', () => { store.remove(c.id); ui.mode = 'normal'; render(); toast('Personnage supprimé'); });
+    confirmDialog('Supprimer le personnage', `Supprimer <b>${esc(c.name)}</b> sur tous tes appareils ? Pense à l’exporter d’abord si tu veux le garder.`, 'Supprimer', async () => { if (inActiveGroup(c)) await leaveRoster(c, c.groupId); store.remove(c.id); ui.mode = 'normal'; render(); toast('Personnage supprimé'); });
   },
   exportAll() { download(`dragonbane-${new Date().toISOString().slice(0, 10)}.json`, store.exportAll()); },
   exportOne() { const c = C(); download(`${R.norm(c.name).replace(/[^a-z0-9]+/g, '-') || 'personnage'}.json`, store.exportOne(c)); },
@@ -4631,8 +4648,7 @@ const A = {
         if (pickOwner && f?.owner?.value) await cloud.setGroupOwner(sh.id, f.owner.value).catch(() => {});
         if (asMJ) { if (isMJ()) await cloud.setGroupMJ(sh.id, '', '').catch(() => {}); setMjActive(false); await group.leave(); render(); toast('Groupe quitté'); return; }
         if (c && !ui.guest && !ui.mjView) {
-          if (lentHere(c)) { group.apply({ t: 'p:unlend', id: c.id }, c.name); cloud.deletePerso(sh.id, c.id).catch(() => {}); }
-          try { group.apply({ t: 'ro:del', cid: c.id }, c.name); } catch { /* déjà retiré */ }
+          await leaveRoster(c, sh.id);
           delete c.lentTo; delete c.groupId; c.updatedAt = Date.now(); store.save();
         }
         const stillMine = store.list().some((x) => x.groupId === sh.id);
@@ -4645,9 +4661,18 @@ const A = {
   gEditAcct(el) { const id = el.dataset.id; groupAccountDialog(id ? G().accounts.find((x) => x.id === id) : null); },
   gAddCarrier() { groupCarrierDialog(null); },
   gAddPerso() { groupPersoDialog(null); },
+  gRosterDel(el) {
+    const cid = el.dataset.id; const x = G().roster?.[cid]; if (!x) return;
+    const mine = store.list().find((y) => y.id === cid && inActiveGroup(y));
+    confirmDialog('Retirer de la liste', `Retirer <b>${esc(x.name)}</b> de la liste des personnages du groupe ?${mine ? ' Il est encore dans ce groupe sur cet appareil : il y reviendra. Pour le sortir, utilise « Quitter le groupe ».' : ' Sa fiche n’est pas supprimée.'}`, 'Retirer', async () => {
+      try { group.apply({ t: 'ro:del', cid }, x.name); } catch { /* déjà retiré */ }
+      if ((G().persos || []).some((p) => p.id === cid)) { try { group.apply({ t: 'p:unlend', id: cid }, x.name); } catch { /* déjà rendu */ } }
+      await group.flush().catch(() => {}); render(); toast(`${x.name} retiré de la liste`);
+    });
+  },
   editArmor(el) {
     const c = C(); const k = el.dataset.k; const a = c[k];
-    const opts = L.ARMORS.map((x, n) => [n, x]).filter(([, x]) => x.slot === k).map(([n, x]) => [n, `${x.name} — ${x.rating} · ${x.cost}`]);
+    const opts = L.ARMORS.map((x, n) => [n, x]).filter(([, x]) => x.slot === k).map(([n, x]) => [n, `${x.name} — ${x.rating}${R.vsText(x) ? ` (${R.vsText(x)})` : ''} · ${x.cost}`]);
     openDialog({
       title: k === 'armor' ? 'Armure' : 'Casque',
       body: `<div class="fields">
@@ -4669,7 +4694,7 @@ const A = {
           if (f.dest?.value && a.name && giveTo(c, f.dest.value, { name: a.name, qty: 1, weight: k === 'armor' ? 2 : 1, notes: '', gear: { kind: k, data: { ...a } } })) Object.assign(a, R.emptyArmor());
           commit();
         } }],
-      onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; setBanes(f, x.banes); R.DMG_TYPES.forEach(([t]) => { f[`vs_${t}`].value = ''; }); }; },
+      onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; setBanes(f, x.banes); R.DMG_TYPES.forEach(([t]) => { f[`vs_${t}`].value = x.vs?.[t] || ''; }); }; },
     });
   },
   freeRoll(el) { freeRoll(el.dataset.e); },

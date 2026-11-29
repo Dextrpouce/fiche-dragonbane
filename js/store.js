@@ -92,6 +92,7 @@ export const store = {
     return c;
   },
   select(id) { meta.currentId = id; persist(); },
+  isDeleted(id) { return !!data.deleted[id] && !data.characters[id]; },
   add(c) { c.updatedAt = Date.now(); data.characters[c.id] = c; meta.currentId = c.id; migrateGroup(); markDirty(); },
   remove(id) {
     delete data.characters[id];

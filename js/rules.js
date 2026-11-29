@@ -1,4 +1,5 @@
 // Règles de Dragonbane : attributs, compétences, peuples, professions et calculs.
+import { ARMORS as LIB_ARMORS } from './library.js';
 // Les listes servent de suggestions : tout reste modifiable dans l'appli (mode libre).
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -282,6 +283,11 @@ export function upgradeCharacter(c) {
   c.secret ??= {}; c.secret.s ??= {}; c.secret.n ??= {}; c.secret.l ??= {};
   c.pendingMarks ??= 0;
   c.backpack ??= true;
+  // Armure du livre enregistrée avant les bonus par type de dégâts : on ajoute ceux du livre
+  // (vs absent seulement : une armure enregistrée depuis sa fenêtre garde ce qui a été saisi, même vide)
+  const libVs = (a) => { if (a && a.vs === undefined) { const x = LIB_ARMORS.find((y) => norm(y.name) === norm(a.name)); if (x?.vs) a.vs = { ...x.vs }; } };
+  libVs(c.armor); libVs(c.helmet);
+  c.items.forEach((it) => { if (it.gear && it.gear.kind !== 'w') libVs(it.gear.data); });
   return c;
 }
 

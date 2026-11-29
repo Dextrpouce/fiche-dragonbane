@@ -47,10 +47,12 @@ export const WEAPONS = [
 ];
 
 // ----- Armures et casques -----
+// vs : bonus contre un type de dégâts (règle optionnelle du livre : cuir et cuir clouté +2 contre contondant,
+// cotte de mailles +2 contre tranchant ; sans type précisé, l'armure compte normalement)
 export const ARMORS = [
-  { name: 'Cuir', slot: 'armor', rating: 1, cost: '2 or', banes: '' },
-  { name: 'Cuir clouté', slot: 'armor', rating: 2, cost: '10 or', banes: 'Discrétion' },
-  { name: 'Cotte de mailles', slot: 'armor', rating: 4, cost: '50 or', banes: 'Esquive, Discrétion' },
+  { name: 'Cuir', slot: 'armor', rating: 1, cost: '2 or', banes: '', vs: { contondant: 2 } },
+  { name: 'Cuir clouté', slot: 'armor', rating: 2, cost: '10 or', banes: 'Discrétion', vs: { contondant: 2 } },
+  { name: 'Cotte de mailles', slot: 'armor', rating: 4, cost: '50 or', banes: 'Esquive, Discrétion', vs: { tranchant: 2 } },
   { name: 'Armure de plates', slot: 'armor', rating: 6, cost: '500 or', banes: 'Acrobatie, Esquive, Discrétion' },
   { name: 'Casque ouvert', slot: 'helmet', rating: 1, cost: '12 or', banes: 'Vigilance' },
   { name: 'Heaume', slot: 'helmet', rating: 2, cost: '100 or', banes: 'Vigilance, Arcs, Arbalètes, Frondes' },
