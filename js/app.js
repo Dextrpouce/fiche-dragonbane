@@ -3075,6 +3075,16 @@ function giveTo(c, dest, moved) {
   const k = G().carriers.find((x) => x.id === dest); if (!k) return false;
   return gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { id: R.uid(), ...moved } }, isPerso(k) ? `🎁 ${moved.name} donné à ${k.name}` : `${moved.name} rangé : ${k.name}`);
 }
+// Désavantages d'une armure : cases du livre (ARMOR_BANES) ; un ancien texte hors liste reste en case cochée à part
+const baneSplit = (txt) => (txt || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+function baneChecks(k, banes) {
+  const have = new Set(baneSplit(banes).map(R.norm));
+  const known = new Set(R.ARMOR_BANES[k].flatMap(([, sk]) => sk.map(R.norm)));
+  const extra = baneSplit(banes).filter((x) => !known.has(R.norm(x)));
+  return `<p class="small full vs-title">Désavantage sur</p><div class="full place-npcs bane-checks">${R.ARMOR_BANES[k].map(([l, sk], i) => `<label class="check"><input type="checkbox" name="bane_${i}" data-sk="${esc(sk.join(', '))}" ${sk.every((x) => have.has(R.norm(x))) ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}${extra.map((x) => `<label class="check"><input type="checkbox" name="bane_x" data-sk="${esc(x)}" checked><span>${esc(x)}</span></label>`).join('')}</div>`;
+}
+const readBanes = (f) => [...f.querySelectorAll('.bane-checks input:checked')].map((b) => b.dataset.sk).join(', ');
+const setBanes = (f, banes) => { const have = new Set(baneSplit(banes).map(R.norm)); f.querySelectorAll('.bane-checks input').forEach((b) => { b.checked = baneSplit(b.dataset.sk).every((x) => have.has(R.norm(x))); }); };
 // Ligne d'une armure : bonus par type de dégâts, désavantages, magie
 const armorSub = (a) => [R.vsText(a), a.banes ? `Désavantage : ${a.banes}` : 'Aucun désavantage', a.name && magicSummary(a.magic) && `✨ ${magicSummary(a.magic)}`].filter(Boolean).join(' · ');
 const gearSummary = (g) => (g.kind === 'w' ? [g.data.damage && `dégâts ${g.data.damage}`, g.data.durability && `solidité ${g.data.durability}`, g.data.features].filter(Boolean).join(', ')
@@ -3099,7 +3109,8 @@ function magicDialog(name, cur, kind, onSave) {
     title: `✨ ${name || 'Objet magique'}`,
     body: `<div class="fields">
       ${F.area('effect', 'Effet (texte libre)', m.effect || '')}
-      ${F.text('boons', 'Avantage sur', m.boons || '', 'full', 'placeholder="Discrétion, Vigilance"')}
+      ${F.text('boons', 'Avantage sur', m.boons || '', 'full', 'placeholder="Discrétion, Vigilance" list="dl-skills"')}
+      <datalist id="dl-skills">${az((C()?.skills || []).map((x) => [x.name, x.name])).map(([n]) => `<option value="${esc(n)}">`).join('')}</datalist>
       ${F.text('skills', 'Bonus aux compétences', m.skills || '', 'full', 'placeholder="Esquive +2, Arcs +1"')}
       ${F.num('hp', 'PV max', m.hp || '', '', 'placeholder="+0"')}
       ${F.num('wp', 'PVol max', m.wp || '', '', 'placeholder="+0"')}
@@ -3112,6 +3123,13 @@ function magicDialog(name, cur, kind, onSave) {
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         const v = { effect: f.effect.value.trim(), boons: f.boons.value.trim(), skills: f.skills.value.trim(), hp: num(f.hp.value), wp: num(f.wp.value), armor: num(f.armor.value) };
+        const known = new Set(C().skills.map((x) => R.norm(x.name)));
+        const badBoon = baneSplit(v.boons).filter((x) => !known.has(R.norm(x)));
+        const badMod = baneSplit(v.skills).filter((x) => { const m = R.parseSkillMods(x)[0]; return !m || !known.has(m.name); });
+        if (badBoon.length || badMod.length) {
+          toast(badMod.some((x) => !R.parseSkillMods(x).length) ? `Bonus à écrire « Compétence +N » : ${badMod.join(', ')}` : `Compétence inconnue : ${[...badBoon, ...badMod].join(', ')} (écris le nom comme sur la fiche)`);
+          return false;
+        }
         if (f.dmg) v.dmg = f.dmg.value.trim();
         if (f.on) v.on = f.on.checked;
         onSave(v);
@@ -4636,22 +4654,22 @@ const A = {
         ${libPicker([[k === 'armor' ? 'Armures' : 'Casques', opts]])}
         ${F.text('name', 'Nom', a.name, 'full', `placeholder="${k === 'armor' ? 'Cotte de mailles…' : 'Heaume…'}"`)}
         ${F.num('rating', 'Valeur d’armure', a.rating)}
-        ${F.text('banes', 'Désavantage sur', a.banes, 'full', `placeholder="${k === 'armor' ? 'Discrétion, Esquive' : 'Vigilance'}"`)}
+        ${baneChecks(k, a.banes)}
         <p class="small full vs-title">Bonus d’armure contre un type de dégâts</p>
         ${R.DMG_TYPES.map(([t]) => F.num(`vs_${t}`, `+ contre ${t}`, a.vs?.[t] || '', 'vs-field', 'placeholder="0"')).join('')}
         ${a.name && a.magic ? `<p class="small full magic-sum">✨ <b>Magique</b>${magicSummary(a.magic) ? ` : ${esc(magicSummary(a.magic))}` : ''}</p>` : ''}
         ${a.name ? giveField(c) : ''}
-      </div><p class="small muted">Sépare les compétences par des virgules : le lanceur de dés ajoutera le désavantage automatiquement.</p>`,
+      </div><p class="small muted">Le lanceur de dés ajoute le désavantage automatiquement.</p>`,
       actions: [
         ...(a.name || a.rating ? [{ label: icon('trash'), cls: 'ghost', onClick: () => { Object.assign(a, R.emptyArmor()); commit(); } }, 'spacer',
           ...(c.stub ? [] : [{ label: '🎒 Ranger dans le sac', cls: 'ghost', onClick: () => { c.items.push(gearItem(k, a)); Object.assign(a, R.emptyArmor()); commit(); toast(`${SLOT_LABEL[k]} rangé${k === 'armor' ? 'e' : ''} dans le sac`); } },
             ...(a.name ? [magicBtn(a.magic, () => magicDialog(a.name, a.magic, 'armor', (v) => { a.magic = v; commit(); }))] : [])])] : []),
         cancel, { label: 'Enregistrer', primary: true, onClick: (f) => {
-          Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: f.banes.value.trim(), vs: Object.fromEntries(R.DMG_TYPES.map(([t]) => [t, num(f[`vs_${t}`].value)]).filter(([, n]) => n)) });
+          Object.assign(a, { name: f.name.value.trim(), rating: num(f.rating.value), banes: readBanes(f), vs: Object.fromEntries(R.DMG_TYPES.map(([t]) => [t, num(f[`vs_${t}`].value)]).filter(([, n]) => n)) });
           if (f.dest?.value && a.name && giveTo(c, f.dest.value, { name: a.name, qty: 1, weight: k === 'armor' ? 2 : 1, notes: '', gear: { kind: k, data: { ...a } } })) Object.assign(a, R.emptyArmor());
           commit();
         } }],
-      onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; f.banes.value = x.banes; R.DMG_TYPES.forEach(([t]) => { f[`vs_${t}`].value = ''; }); }; },
+      onOpen: (f) => { f.lib.onchange = () => { const x = L.ARMORS[f.lib.value]; if (!x) return; f.name.value = x.name; f.rating.value = x.rating; setBanes(f, x.banes); R.DMG_TYPES.forEach(([t]) => { f[`vs_${t}`].value = ''; }); }; },
     });
   },
   freeRoll(el) { freeRoll(el.dataset.e); },

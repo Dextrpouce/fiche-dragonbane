@@ -318,6 +318,12 @@ export function magicSkill(c, skill) {
   }
   return { mod, boons, mods };
 }
+// Désavantages possibles d'une armure ou d'un casque, comme sur la feuille de personnage du livre :
+// [libellé, compétences] (« Attaques à distance » = Arcs, Arbalètes, Frondes)
+export const ARMOR_BANES = {
+  armor: [['Acrobatie', ['Acrobatie']], ['Discrétion', ['Discrétion']], ['Esquive', ['Esquive']]],
+  helmet: [['Vigilance', ['Vigilance']], ['Attaques à distance', ['Arcs', 'Arbalètes', 'Frondes']]],
+};
 // Armure vide (retirée, rangée, donnée)
 export const emptyArmor = () => ({ name: '', rating: 0, banes: '', vs: {}, magic: null });
 // Bonus d'armure contre un type de dégâts (cotte de mailles +2 contre tranchant…)
