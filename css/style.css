@@ -992,3 +992,44 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .unload-row.based .unload-base { background: rgba(61, 110, 58, .2); border-radius: 6px; }
 .unload-load { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
 @media (max-width: 520px) { .unload-row { grid-template-columns: 1fr auto; } .unload-row select { grid-column: 1; max-width: none; } }
+
+/* ----- Carte du groupe : liste des personnages ----- */
+.card h3.party-title { justify-content: center; color: var(--red); margin-top: 16px; }
+.party { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.party-pc { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; text-align: left; font: inherit; color: var(--ink); min-width: 0; }
+.party-pc.online { background: rgba(255, 252, 244, .7); border: 1px solid rgba(154, 108, 18, .35); }
+.party-pc.paper { background: rgba(255, 252, 244, .3); border: 1px dashed var(--parch-edge); cursor: pointer; }
+.party-pc.paper:hover { background: rgba(255, 252, 244, .55); }
+.party-face { flex: none; width: 54px; height: 54px; border-radius: 50%; background: center / cover no-repeat, #3a2a1c; }
+.party-face.initial { display: grid; place-items: center; color: var(--gold-hi); font-family: var(--font-title); font-size: 22px; }
+.party-pc.online .party-face { box-shadow: 0 0 0 2px #fbf6ea, 0 0 0 4px var(--gold); }
+.party-pc.paper .party-face { box-sizing: border-box; border: 2px dashed #a68858; background-color: #e4d6b8; }
+.party-pc.paper .party-face.initial { color: #6b4f24; }
+.party-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.party-main b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-main > small { color: var(--ink-soft); font-size: 14px; }
+.party-tag { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.party-tag small { color: var(--ink-soft); font-size: 13px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+.pill .i { width: 13px; height: 13px; }
+.pill.online { background: #dcebe8; color: #1f5558; }
+.pill.paper { border: 1px dashed #8a6a3a; color: #6b4f24; }
+.party-add { justify-content: flex-start; margin-top: 10px; }
+.btn.dashed { border-style: dashed; border-color: #a68858; color: #6b4f24; background: transparent; }
+.ico-gold { display: inline-flex; color: var(--gold); }
+.mj-row { width: 100%; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.mj-row > span.small { flex: 1; min-width: 180px; }
+.mj-share .mj-row .btn { margin-left: 0; }
+.share-foot { margin-top: 6px; }
+.btn.ghost.danger { color: #9a2b24; border-color: var(--red); }
+.party-img-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+
+/* ----- Invitation (joueur ou MJ) : même écran ----- */
+.invite .invite-group { margin: -6px 0 10px; }
+.invite-steps { margin: 0 0 12px; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.invite-code { display: flex; flex-direction: column; align-items: center; padding: 12px 10px 4px; background: rgba(255, 252, 244, .7); border: 1px solid rgba(154, 108, 18, .35); border-radius: 11px; }
+.invite-code small { color: var(--ink-soft); }
+.invite-code .share-code { margin: 0 0 6px; padding-left: .12em; }
+.invite-note { color: var(--ink-soft); margin: 10px 0 0; }
+.invite-note.warn { color: var(--red-dk); }
+.invite .dlg-actions .linkish { color: #6b4f24; min-height: 44px; padding: 0 6px; }

@@ -143,9 +143,22 @@ export async function createGroup(id, name, state) {
   });
 }
 
-// Rejoindre : on s'ajoute à la liste des membres (refusé si c'est un groupe d'un autre jeu)
-export async function joinGroup(id, game) {
+// Rejoindre : on s'ajoute à la liste des membres (refusé si c'est un groupe d'un autre jeu).
+// code = code joueur (invitation, voir plus bas) ou, pour les groupes qui n'en ont pas encore, le code du groupe.
+// viaMJ : le groupe vient d'un code MJ déjà vérifié. Renvoie { id, name }.
+export async function joinGroup(code, game, { viaMJ = false } = {}) {
   const u = who();
+  let id = code;
+  if (!viaMJ) {
+    const inv = await fb.getDoc(groupDoc(code));
+    const d = inv.exists() ? inv.data() : null;
+    if (d?.kind === 'mjinvite') throw new Error('C’est un code MJ : touche « Je suis le meneur de jeu » sur la première page');
+    if (d?.kind === 'invite') {
+      const target = await fb.getDoc(groupDoc(d.group));
+      if (d.revoked || !target.exists() || target.data().invite !== code) throw new Error('Ce code n’est plus valable : demande le nouveau code à ton groupe');
+      id = d.group;
+    }
+  }
   return fb.runTransaction(db, async (tx) => {
     const snap = await tx.get(groupDoc(id));
     if (!snap.exists()) throw new Error('Code de groupe inconnu');
@@ -154,11 +167,23 @@ export async function joinGroup(id, game) {
     try { g = JSON.parse(d.json || '{}').game || ''; } catch { /* état illisible */ }
     if (g !== game) throw new Error('Ce code n’est pas un groupe Dragonbane');
     if (!d.members.includes(u.uid)) {
+      // Le groupe a un code joueur : son identifiant ne sert plus d'invitation (il a pu fuiter)
+      if (!viaMJ && id === code && d.invite) throw new Error('Ce code n’est plus valable : demande le nouveau code à ton groupe');
       tx.update(groupDoc(id), { members: [...d.members, u.uid], memberNames: { ...d.memberNames, [u.uid]: u.displayName || u.email || 'Joueur' } });
     }
-    return d.name;
+    return { id, name: d.name };
   });
 }
+
+// Code joueur : comme le code MJ, un petit document groups/{code} (kind: 'invite') qui pointe vers le groupe.
+// Le groupe retient le code en cours (champ « invite ») : un nouveau code rend l'ancien inutilisable.
+export async function createPlayerInvite(code, g) {
+  const u = who();
+  await fb.setDoc(groupDoc(code), { kind: 'invite', group: g, members: [u.uid], memberNames: { [u.uid]: u.displayName || u.email || 'Admin' },
+    json: JSON.stringify({ game: 'dragonbane-invite' }), revoked: false, createdAt: Date.now() });
+  await fb.updateDoc(groupDoc(g), { invite: code });
+}
+export async function revokePlayerInvite(code) { who(); await fb.updateDoc(groupDoc(code), { revoked: true }); }
 
 // fn(state) modifie l'état (journal compris) et renvoie la ligne ajoutée, ou null s'il n'y a rien à écrire
 export async function updateGroup(id, fn) {
@@ -179,7 +204,7 @@ export function watchGroup(id, onData, onError) {
     if (!snap.exists()) { onError?.(new Error('Groupe introuvable')); return; }
     const d = snap.data();
     // Administrateur parti sans successeur : le plus ancien membre le devient
-    onData({ id, name: d.name, members: d.memberNames || {}, owner: (d.owner && (d.members || []).includes(d.owner) ? d.owner : d.members?.[0]) || '', mj: d.mj || '', mjName: d.mjName || '', state: JSON.parse(d.json || '{}'), updatedAt: d.updatedAt || 0 });
+    onData({ id, name: d.name, members: d.memberNames || {}, owner: (d.owner && (d.members || []).includes(d.owner) ? d.owner : d.members?.[0]) || '', mj: d.mj || '', mjName: d.mjName || '', invite: d.invite || '', state: JSON.parse(d.json || '{}'), updatedAt: d.updatedAt || 0 });
   }, (e) => onError?.(e));
 }
 

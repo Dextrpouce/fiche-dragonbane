@@ -466,9 +466,9 @@ export const group = {
     return id;
   },
   async join(code) {
-    const id = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!id) throw new Error('Saisis le code du groupe');
-    const name = await cloud.joinGroup(id, GAME);
+    const typed = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!typed) throw new Error('Saisis le code du groupe');
+    const { id, name } = await cloud.joinGroup(typed, GAME);
     activate(cache[id] || { id, name, members: {}, state: EMPTY(), updatedAt: 0 });
     remember({ id, name, role: mine.find((r) => r.id === id)?.role || 'joueur' }); save(); this.refresh(); emit();
     return name;
@@ -499,7 +499,7 @@ export const group = {
     const c = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!c) throw new Error('Saisis le code MJ');
     const id = await cloud.redeemMJInvite(c);
-    const name = await cloud.joinGroup(id, GAME);
+    const { name } = await cloud.joinGroup(id, GAME, { viaMJ: true });
     const u = cloud.user();
     const mjName = u.displayName || u.email || 'MJ';
     await cloud.setGroupMJ(id, u.uid, mjName);

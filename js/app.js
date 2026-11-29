@@ -64,6 +64,9 @@ const ICONS = {
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  userPlus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/>',
+  crownPlus: '<path d="M2 10l3.6 3.2L9 8l3.4 5.2L16 10l-1.6 10H3.6z"/><path d="M19.5 2.5v6M16.5 5.5h6"/>',
+  logout: '<path d="M14 4H6v16h8"/><path d="M11 12h10M17.5 8.5 21 12l-3.5 3.5"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
   d20: '<path d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z"/><path d="M12 2.5 7.6 15.2h8.8zM3.5 7.4l4.1 7.8M20.5 7.4l-4.1 7.8M7.6 15.2 12 21.5l4.4-6.3M3.5 16.6l4.1-1.4M20.5 16.6l-4.1-1.4"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 7.9-8 9-4.6-1.1-8-4.5-8-9V6z"/>',
@@ -358,6 +361,24 @@ function readPortrait(file, maxW = 600, maxH = 800, maxLen = 270000) {
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
     img.src = url;
+  });
+}
+// Vignette carrée (128 px, JPEG léger) pour la liste des personnages du groupe : elle va dans le document du groupe
+function shrinkImage(src, revoke = false, size = 128) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      if (revoke) URL.revokeObjectURL(src);
+      const s = Math.min(img.width, img.height);
+      const cv = document.createElement('canvas'); cv.width = cv.height = size;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#f3e6c8'; g.fillRect(0, 0, size, size);
+      // Recadrage centré (un peu vers le haut pour un portrait en hauteur : le visage)
+      g.drawImage(img, (img.width - s) / 2, img.height > img.width ? (img.height - s) * 0.2 : (img.height - s) / 2, s, s, 0, 0, size, size);
+      resolve(cv.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => { if (revoke) URL.revokeObjectURL(src); reject(new Error('Image illisible')); };
+    img.src = src;
   });
 }
 // Téléphone ou tablette : on propose aussi l'appareil photo (sur ordinateur, seulement le choix de fichier)
@@ -662,26 +683,42 @@ function shareCard() {
       ${known.length ? `<p class="small muted">Ou rejoindre un de tes groupes :</p><div class="add-row center-row">${known.map((r) => `<button class="btn small ghost" data-act="gJoinKnown" data-id="${r.id}">↪ ${esc(r.name)}</button>`).join('')}</div>` : ''}
     </section>`;
   }
-  const members = Object.values(sh.members || {});
   const err = group.error; const pend = group.pending;
   const status = pend ? `<p class="small ${err ? 'bad' : 'muted'}">⏳ ${pend} modification${pend > 1 ? 's' : ''} en attente d’envoi${err ? ` : ${esc(err)}` : ''}</p>`
     : err ? `<p class="small bad">${esc(err)}</p>` : '<p class="small good">À jour : tout le groupe voit la même chose.</p>';
+  const inviteMJ = isAdmin() ? `<button class="btn small ghost" data-act="mjCode"><span class="ico-gold">${icon('crownPlus')}</span> Inviter MJ</button>` : '';
   return `<section class="card span-all share">
-    <div class="share-head"><span class="share-name"><b>${esc(sh.name)}</b><small>Groupe partagé · code <b class="code">${esc(sh.id)}</b></small></span>
-      <span class="share-btns"><button class="btn small ghost" data-act="gShareCode">${icon('users')} Inviter</button><button class="btn small ghost" data-act="gLeave">Quitter le groupe</button></span></div>
-    ${members.length ? `<p class="small muted">Membres : ${members.map(esc).join(', ')}${G().carriers.some(isPerso) ? ` · sans fiche : ${G().carriers.filter(isPerso).map((k) => esc(k.name)).join(', ')}` : ''}</p>` : ''}
+    <div class="share-head"><span class="share-name"><b>${esc(sh.name)}</b><small>Groupe partagé</small></span></div>
     ${status}
     ${C()?.stub && !isMJ() ? `<p class="small">Tu es dans ce groupe <b>sans personnage</b>.<button class="btn small" data-act="gNewHere">${icon('plus')} Créer mon personnage dans ce groupe</button></p>` : ''}
+    ${partyList()}
+    <div class="add-row party-add"><button class="btn small ghost dashed" data-act="gAddPerso">${icon('plus')} Ajouter un personnage sans fiche</button><button class="btn small ghost" data-act="gShareCode">${icon('userPlus')} Inviter un joueur</button></div>
     <div class="mj-share">
-      ${!sh.mj ? `<span class="small">Pas encore de meneur de jeu.${isAdmin() ? '' : ' L’administrateur du groupe peut créer un code MJ.'}</span>${isAdmin() ? '<button class="btn small ghost" data-act="mjClaim">👑 Je serai le MJ</button>' : ''}`
-        : isMJ() ? `<span class="small">👑 <b>Tu es le MJ</b> : tu vois toutes les fiches (onglet MJ).</span><button class="btn small ghost" data-act="mjLeave">Ne plus être MJ</button>`
-        : `<span class="small">👑 MJ : <b>${esc(sh.mjName || '?')}</b>. Il voit vos fiches complètes, notes secrètes et journal perso compris.</span>
+      ${!sh.mj ? `<div class="mj-row"><span class="small">Pas encore de meneur de jeu.${isAdmin() ? '' : ' L’administrateur du groupe peut inviter un MJ.'}</span><span class="share-btns">${isAdmin() ? '<button class="btn small ghost" data-act="mjClaim">👑 Je serai le MJ</button>' : ''}${inviteMJ}</span></div>`
+        : isMJ() ? `<div class="mj-row"><span class="small">👑 <b>Tu es le MJ</b> : tu vois toutes les fiches (onglet MJ).</span><span class="share-btns"><button class="btn small ghost" data-act="mjLeave">Ne plus être MJ</button>${inviteMJ}</span></div>`
+        : `<div class="mj-row"><span class="small">👑 MJ : <b>${esc(sh.mjName || '?')}</b>. Il voit vos fiches complètes, notes secrètes et journal perso compris.</span><span class="share-btns">${inviteMJ}</span></div>
           <p class="small mj-state ${mjError || !cloud.user() ? 'bad' : 'good'}">${!cloud.user() ? 'Connecte-toi (le nuage en haut) pour que le MJ reçoive ta fiche.'
             : mjError ? esc(mjError) : mjOkAt ? `✓ Tes fiches sont à jour chez le MJ (${new Date(mjOkAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})` : 'Envoi de tes fiches au MJ…'}
             ${cloud.user() ? '<button class="btn small ghost" data-act="mjResend">Renvoyer mes fiches au MJ</button>' : ''}</p>`}
-      ${isAdmin() ? `<p class="small mj-admin">🔑 Tu es l’administrateur du groupe.<button class="btn small ghost" data-act="mjCode">Code MJ</button></p>` : ''}
+      <div class="mj-row share-foot"><span class="small">${isAdmin() ? '🔑 Tu es l’administrateur du groupe.' : ''}</span><button class="btn small ghost danger" data-act="gLeave">${icon('logout')} Quitter le groupe</button></div>
     </div>
   </section>`;
+}
+// Personnages du groupe : ceux qui ont une fiche dans l'appli (annoncés par leur appareil) et ceux sans fiche (tenus sur papier)
+function partyList() {
+  const g = G();
+  const face = (img, name) => (img ? `<span class="party-face" style="background-image:url('${img}')"></span>` : `<span class="party-face initial">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`);
+  const online = Object.entries(g.roster || {}).map(([cid, x]) => ({ cid, ...x })).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+  const paper = g.carriers.filter(isPerso);
+  const kinProf = (x) => [x.kin, x.prof].filter(Boolean).join(' · ') || x.role || '';
+  const rows = [
+    ...online.map((x) => `<div class="party-pc online">${face(x.thumb, x.name)}<span class="party-main"><b>${esc(x.name)}</b>${kinProf(x) ? `<small>${esc(kinProf(x))}</small>` : ''}
+      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span></span></div>`),
+    ...paper.map((k) => `<button class="party-pc paper" data-act="gEditCarrier" data-k="${k.id}" aria-label="Modifier ${esc(k.name)}">${face(k.image, k.name)}<span class="party-main"><b>${esc(k.name)}</b>${kinProf(k) ? `<small>${esc(kinProf(k))}</small>` : ''}
+      <span class="party-tag"><span class="pill paper">Sans fiche</span>${k.player ? `<small>joué par ${esc(k.player)}</small>` : ''}</span></span></button>`),
+  ];
+  return `<h3 class="party-title">Les personnages</h3>
+    ${rows.length ? `<div class="party">${rows.join('')}</div>` : '<p class="empty">Aucun personnage pour l’instant.</p>'}`;
 }
 
 function viewGroupe(c) {
@@ -712,14 +749,6 @@ function viewGroupe(c) {
     }
     return carrierCard(k, t, cap, load, rig, items);
   }).join('');
-  const persos = g.carriers.filter(isPerso).map((k) => {
-    const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
-    const items = k.items.map((it) => `<button class="list-item" data-act="gItem" data-k="${k.id}" data-id="${it.id}">
-        <span class="badge soft" title="Encombrement">${+((+it.weight || 0) * (+it.qty || 1)).toFixed(2)}</span>
-        <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${it.sell ? ` <span class="tag sell">à vendre</span>` : ''}</div>${it.notes ? `<div class="li-sub">${esc(it.notes)}</div>` : ''}</span>
-      </button>`).join('') || '<div class="empty">Rien pour l’instant.</div>';
-    return carrierCard(k, R.CARRIER_TYPES.perso, cap, load, '', items);
-  }).join('');
   function carrierCard(k, t, cap, load, rig, items) {
     const sub = isPerso(k) ? [k.role, k.player ? `joué par ${k.player}` : ''].filter(Boolean).join(' · ') || 'Personnage sans fiche' : `${t.name}${t.people ? ` · ${t.people} passagers` : ''}`;
     return `<section class="card carrier${isPerso(k) ? ' perso' : ''}">
@@ -748,12 +777,6 @@ function viewGroupe(c) {
       <div class="add-row"><button class="btn ghost small" data-act="gAddCarrier">${icon('plus')} Ajouter une monture, un véhicule ou un coffre</button></div>
       <p class="small muted hint">Âne : 10 · cheval : 10 (plus son cavalier) · charrette : 50, tirée par un âne ou un cheval · chariot : 100, tiré par deux. Chaque sacoche de selle ajoute 2 à une monture.</p>
     </section>
-    <section class="card span-all persos-head">
-      <h2>🧑 Personnages sans fiche</h2>
-      <p class="small muted">Pour les joueurs qui ne tiennent pas leur fiche dans l’appli : le groupe garde leur matériel, et on peut leur acheter des objets avec la caisse.</p>
-      <div class="add-row"><button class="btn ghost small" data-act="gAddPerso">${icon('plus')} Ajouter un personnage sans fiche</button></div>
-    </section>
-    ${persos}
     ${saleCard(g)}
     ${shareCard()}
     <div class="span-all hist-link"><button class="btn ghost small" data-act="history">${icon('history')} Historique des modifications</button></div>
@@ -1032,29 +1055,43 @@ function groupItemDialog(k, it) {
   });
 }
 
-// Personnage sans fiche : rangé comme un « porteur » du groupe (matériel, achats, ventes, historique)
+// Personnage sans fiche (son joueur n'utilise pas l'appli) : juste son nom, son peuple, son métier et une image,
+// pour la liste des personnages du groupe. Rangé dans les « porteurs » du groupe (type perso) pour l'historique.
 function groupPersoDialog(k) {
   const isNew = !k;
-  const cur = k || { name: '', player: '', role: '', capacity: R.CARRIER_TYPES.perso.capacity, notes: '' };
+  const cur = k || { name: '', player: '', kin: '', prof: '', image: '' };
+  let image = cur.image || '';
+  const facePrev = () => (image ? `<span class="party-face" style="background-image:url('${image}')"></span>` : `<span class="party-face initial">?</span>`);
   openDialog({
     title: isNew ? 'Personnage sans fiche' : cur.name,
-    body: `<p class="small muted">Son joueur ne tient pas sa fiche dans l’appli. Le groupe note ici son matériel ; les achats du groupe pour lui y arrivent.</p>
+    body: `<p class="small muted">Son joueur ne tient pas sa fiche dans l’appli : il apparaît dans la liste des personnages du groupe.</p>
       <div class="fields">
       ${F.text('name', 'Nom du personnage', cur.name, 'full', 'autofocus')}
-      ${F.text('player', 'Joueur', cur.player || '', '', 'placeholder="Prénom"')}
-      ${F.text('role', 'Peuple, métier', cur.role || '', '', 'placeholder="Nain, forgeron"')}
-      ${F.num('capacity', 'Encombrement max (FOR ÷ 2, arrondi au sup.)', cur.capacity)}
-      ${F.area('notes', 'Notes (PV, armure, ce qu’il faut savoir…)', cur.notes || '')}
-    </div>`,
+      ${F.text('kin', 'Peuple', cur.kin || (!cur.prof ? cur.role || '' : ''), '', `placeholder="Nain" list="dl-kins"`)}
+      ${F.text('prof', 'Métier', cur.prof || '', '', `placeholder="Artisan" list="dl-profs"`)}
+      ${F.text('player', 'Joueur', cur.player || '', 'full', 'placeholder="Prénom"')}
+      </div>
+      <datalist id="dl-kins">${R.KINS.filter((x) => x.key !== 'autre').map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist>
+      <datalist id="dl-profs">${R.PROFESSIONS.filter((x) => x.key !== 'autre').map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist>
+      <div class="party-img-row"><span class="party-img-prev">${facePrev()}</span>
+        <button type="button" class="btn small ghost" data-pimg="pick">${icon('camera')} Image…</button>
+        <button type="button" class="btn small ghost" data-pimg="del" ${image ? '' : 'style="display:none"'}>${icon('trash')} Retirer</button></div>`,
+    onOpen: (f) => {
+      const refresh = () => { f.querySelector('.party-img-prev').innerHTML = facePrev(); f.querySelector('[data-pimg="del"]').style.display = image ? '' : 'none'; };
+      f.querySelector('[data-pimg="pick"]').onclick = () => chooseImage(false, async (file) => {
+        try { image = await shrinkImage(URL.createObjectURL(file), true); refresh(); } catch (e) { toast(e.message || 'Image illisible'); }
+      });
+      f.querySelector('[data-pimg="del"]').onclick = () => { image = ''; refresh(); };
+    },
     actions: [
       ...(!isNew ? [{ label: icon('trash'), cls: 'ghost', onClick: () => {
-        if (!confirm(`Retirer ${k.name} du groupe${k.items.length ? ` avec ses ${k.items.length} objet(s)` : ''} ? (annulable dans l’historique)`)) return false;
+        if (!confirm(`Retirer ${k.name} du groupe ? (annulable dans l’historique)`)) return false;
         gApply({ t: 'carrierDel', id: k.id });
       } }, 'spacer'] : []),
       cancel,
       { label: 'Enregistrer', primary: true, onClick: (f) => {
         const name = f.name.value.trim(); if (!name) { toast('Donne un nom'); return false; }
-        const v = { name, player: f.player.value.trim(), role: f.role.value.trim(), capacity: num(f.capacity.value), notes: f.notes.value.trim() };
+        const v = { name, player: f.player.value.trim(), kin: f.kin.value.trim(), prof: f.prof.value.trim(), role: '', image };
         if (isNew) return gApply({ t: 'carrierAdd', carrier: { ...R.newCarrier('perso'), ...v } }, `${name} ajouté au groupe`) && undefined;
         return gApply({ t: 'carrierEdit', id: k.id, v }) && undefined;
       } },
@@ -1134,20 +1171,47 @@ function shareJoinDialog() {
     } }],
   });
 }
-function shareCodeDialog() {
-  const sh = group.shared;
-  if (!sh) return;
-  const text = `Rejoins notre groupe Dragonbane « ${sh.name} » : onglet Groupe › Rejoindre avec un code › ${sh.id}`;
+// Invitation (joueur ou MJ) : même écran pour les deux. Deux étapes pour rejoindre, le code, une remarque,
+// et en bas « Nouveau code » (administrateur), Copier, Envoyer.
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode = (prefix = '') => prefix + Array.from({ length: 8 - prefix.length }, () => CODE_ABC[Math.floor(Math.random() * 32)]).join('');
+function inviteDialog({ mj, code, onRenew }) {
+  const sh = group.shared; if (!sh) return;
+  const text = mj ? `Code MJ du groupe Dragonbane « ${sh.name} » : sur la première page de l’appli, « Je suis le meneur de jeu » › ${code}`
+    : `Rejoins notre groupe Dragonbane « ${sh.name} » : onglet Groupe › Rejoindre avec un code › ${code}`;
   openDialog({
-    title: sh.name,
-    body: `<p>Code du groupe :</p><p class="share-code">${esc(sh.id)}</p>
-      <p class="small muted">Chaque joueur ouvre l’onglet <b>Groupe</b> › <b>Rejoindre avec un code</b>. Tout le monde voit et modifie la même caisse et le même matériel ; le journal indique qui a fait quoi.</p>`,
+    title: mj ? 'Inviter le MJ' : 'Inviter un joueur', cls: 'invite',
+    body: `<p class="small muted invite-group">Groupe ${esc(sh.name)}</p>
+      <ol class="invite-steps">${mj ? '<li>Sur la première page de l’appli (ou menu ⋮), touche <b>Je suis le meneur de jeu</b>.</li><li>Saisis le code : il entre comme MJ, sans créer de personnage.</li>'
+        : '<li>Dans l’appli, ouvre l’onglet <b>Groupe</b> › <b>Rejoindre avec un code</b>.</li><li>Saisis le code, puis crée ou choisis ton personnage.</li>'}</ol>
+      <div class="invite-code"><small>${mj ? 'Code MJ' : 'Code joueur'}</small><span class="share-code">${esc(code)}</span></div>
+      <p class="small invite-note ${mj ? 'warn' : ''}">${mj ? '⚠️ Le MJ voit toutes les fiches, notes privées comprises : ne donne pas ce code aux joueurs.'
+        : 'Tous les joueurs voient la même caisse et le même matériel ; le journal indique qui a fait quoi.'}</p>`,
     actions: [
-      { label: 'Quitter', cls: 'ghost', onClick: () => { setTimeout(() => A.gLeave()); } },
+      ...(onRenew ? [{ label: 'Nouveau code', cls: 'ghost linkish', onClick: () => {
+        if (!confirm('Créer un nouveau code ? L’ancien ne marchera plus (ceux qui sont déjà dans le groupe y restent).')) return false;
+        onRenew(code); return false;
+      } }] : []),
       'spacer',
-      { label: 'Copier', cls: 'ghost', onClick: () => { navigator.clipboard?.writeText(text).then(() => toast('Invitation copiée')).catch(() => toast(sh.id)); return false; } },
+      { label: 'Copier', cls: 'ghost', onClick: () => { navigator.clipboard?.writeText(text).then(() => toast('Invitation copiée')).catch(() => toast(code)); return false; } },
       ...(navigator.share ? [{ label: 'Envoyer', primary: true, onClick: () => { navigator.share({ text }).catch(() => {}); } }] : [closeBtn]),
     ],
+  });
+}
+// Code joueur : celui du groupe tant que l'administrateur n'en a pas créé un autre (s'il a fuité)
+function shareCodeDialog() {
+  const sh = group.shared; if (!sh) return;
+  inviteDialog({
+    mj: false, code: sh.invite || sh.id,
+    onRenew: isAdmin() ? async (old) => {
+      const code = newCode();
+      try {
+        await cloud.createPlayerInvite(code, sh.id);
+        if (old !== sh.id) cloud.revokePlayerInvite(old).catch(() => {});
+        sh.invite = code; toast('Nouveau code joueur : l’ancien ne marche plus');
+        shareCodeDialog();
+      } catch (e) { toast(e.message || 'Création du code impossible'); }
+    } : null,
   });
 }
 
@@ -1565,13 +1629,10 @@ function mjCard(ch, player, owner) {
 }
 // Personnage sans fiche (tenu sur papier) : pour info, avec ce que le groupe sait de lui
 function mjPersoCard(k) {
-  const cap = R.carrierCapacity(k); const load = R.carrierLoad(k);
   return `<article class="card mj-card mj-paper">
-    <div class="mj-head"><span class="crest">${esc((k.name || '?').charAt(0).toUpperCase())}</span>
-      <span class="mj-name"><b>${esc(k.name)}</b><small>${esc([k.role, k.player ? `joueur : ${k.player}` : ''].filter(Boolean).join(' · '))}</small></span></div>
+    <div class="mj-head">${k.image ? `<span class="crest photo" style="background-image:url('${k.image}')"></span>` : `<span class="crest">${esc((k.name || '?').charAt(0).toUpperCase())}</span>`}
+      <span class="mj-name"><b>${esc(k.name)}</b><small>${esc([[k.kin, k.prof].filter(Boolean).join(', ') || k.role, k.player ? `joueur : ${k.player}` : ''].filter(Boolean).join(' · '))}</small></span></div>
     <p class="small"><span class="tag">📄 Fiche papier</span> <span class="muted">pas de fiche dans l’appli : PV, états et compétences sont chez son joueur</span></p>
-    ${k.notes ? `<p class="small mj-line">${esc(k.notes)}</p>` : ''}
-    <p class="small mj-line"><b>Matériel</b> <span class="${load > cap ? 'bad' : 'muted'}">(${+load.toFixed(2)}/${cap})</span> ${k.items.map((it) => `${esc(it.name)}${+it.qty > 1 ? ` ×${it.qty}` : ''}`).join(' · ') || '<span class="muted">rien</span>'}</p>
     <div class="add-row"><button class="btn small ghost" data-act="gEditCarrier" data-k="${k.id}">${icon('edit')} Modifier</button></div>
   </article>`;
 }
@@ -2875,21 +2936,18 @@ function requestsCard(g) {
     <h2>🛒 Demandes d’achat</h2>
     ${toPay ? `<div class="req-budget"><span class="ok">✔ Payable maintenant : <b>${okList.length}</b>${okList.length ? ` (${fmtMoney(sum(okList))})` : ''}</span>${koList.length ? `<span class="ko">💸 Pas les moyens pour l’instant : <b>${koList.length}</b> · il manque ${fmtMoney(toPay - caisse)} pour tout</span>` : ''}<span class="muted">caisse ${fmtMoney(caisse)}</span></div>` : ''}
     ${dem.length > 1 ? `<p class="small muted">Les chiffres 1, 2, 3… donnent l’ordre d’achat des demandes : ▲▼ pour le changer${ranked ? ` · <button class="linkish" data-act="reqUnrank">revenir au classement par votes</button>` : ' (par défaut : par votes)'}.</p>` : ''}
-    ${open.map(row).join('') || '<p class="empty">Aucune demande. Chaque joueur peut envoyer une ligne de sa liste de courses (onglet Sac), ou ajoute ici un achat pour le groupe ou pour un personnage sans fiche.</p>'}
+    ${open.map(row).join('') || '<p class="empty">Aucune demande. Chaque joueur peut envoyer une ligne de sa liste de courses (onglet Sac), ou ajoute ici un achat pour le groupe.</p>'}
     ${toPay ? `<p class="small muted">À prévoir en tout : <b>${fmtMoney(toPay)}</b> · caisse : ${fmtMoney(caisse)}</p>` : ''}
-    <div class="add-row"><button class="btn ghost small" data-act="reqNew">${icon('plus')} ${G().carriers.some(isPerso) ? 'Nouvelle demande' : 'Demande pour le groupe'}</button></div>
+    <div class="add-row"><button class="btn ghost small" data-act="reqNew">${icon('plus')} Demande pour le groupe</button></div>
     ${bought.length ? `<details class="req-done"><summary class="small">Derniers achats (${bought.length})</summary>${bought.map((r) => `<p class="small">✓ ${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''} · ${r.forName ? `pour ${esc(r.forName)}${r.delivered || !r.forId ? '' : ' <span class="muted">(arrivera dans sa fiche à la prochaine ouverture de son appli)</span>'}` : 'groupe'} · ${fmtMoney((+r.spent || 0) + (+r.paid || 0))}${r.boughtAt ? ` · ${fmtDate(r.boughtAt)}` : ''}</p>`).join('')}</details>` : ''}
   </section>`;
 }
 function reqNewDialog() {
-  const persos = G().carriers.filter(isPerso);
   shopItemDialog({
     it: {}, title: 'Nouvelle demande d’achat', saveLabel: 'Envoyer',
-    extra: `${persos.length ? `<div class="fields">${F.select('forK', 'Pour', '', [['', '👥 Le groupe (matériel commun)'], ...persos.map((k) => [k.id, `🧑 ${k.name} (sans fiche)`])], 'full')}</div>` : ''}
-      <p class="small muted">Matériel commun (tente, chariot, provisions…) : une fois acheté, il est rangé sur une monture ou un véhicule du groupe.${persos.length ? ' Pour un personnage sans fiche, il arrive dans son matériel (onglet Groupe).' : ''}</p>`,
-    onSave: (v, f) => {
-      const k = persos.find((x) => x.id === f.forK?.value);
-      return gApply({ t: 'r:add', req: { id: R.uid(), ...v, forId: null, forName: k ? k.name : '', forK: k ? k.id : '', by: author(), at: Date.now(), status: 'demande', paid: 0, votes: { [voterKey()]: { v: 1, name: voterName() } } } }, `Demande ajoutée : ${v.name}`) && undefined;
+    extra: '<p class="small muted">Matériel commun (tente, chariot, provisions…) : une fois acheté, il est rangé sur une monture ou un véhicule du groupe.</p>',
+    onSave: (v) => {
+      return gApply({ t: 'r:add', req: { id: R.uid(), ...v, forId: null, forName: '', forK: '', by: author(), at: Date.now(), status: 'demande', paid: 0, votes: { [voterKey()]: { v: 1, name: voterName() } } } }, `Demande ajoutée : ${v.name}`) && undefined;
     },
   });
 }
@@ -2966,12 +3024,11 @@ function reqBuyDialog(r) {
     } }],
   });
 }
-// Où un objet du sac peut aller : autres personnages du groupe (don), personnages sans fiche, montures et véhicules
+// Où un objet du sac peut aller : autres personnages du groupe (don), montures et véhicules
 function giveTargets(c) {
   const g = G(); const ro = group.shared ? Object.entries(g.roster || {}).filter(([cid]) => cid !== c.id) : [];
   return [
     ...ro.map(([cid, x]) => [`g:${cid}`, `🎁 Donner à ${x.name}${x.player ? ` (${x.player})` : ''}`]),
-    ...g.carriers.filter(isPerso).map((k) => [k.id, `🎁 Donner à ${k.name} (sans fiche)`]),
     ...g.carriers.filter((k) => !isPerso(k)).map((k) => [k.id, `${carrierEmoji(k)} Ranger : ${k.name}`]),
   ];
 }
@@ -3016,15 +3073,30 @@ function equipItem(c, i, g, edit) {
 // Champ « Donner à… » des armes et armures
 const giveField = (c) => (C()?.stub || ui.guest || ui.mjView ? '' : (() => { const t = giveTargets(c); return t.length ? F.select('dest', 'Donner ou ranger', '', [['', '— Garder —'], ...t], 'full') : ''; })());
 
-// Chaque appareil annonce au groupe ses personnages (nom, joueur), pour qu'on puisse leur donner des objets
+// Vignette du portrait pour le groupe (calculée une fois par portrait ; null tant qu'elle n'est pas prête)
+const rosterThumbs = new Map();
+function rosterThumb(ch) {
+  if (!ch.portrait) return '';
+  const key = `${ch.portrait.length}:${ch.portrait.slice(-48)}`;
+  if (rosterThumbs.has(key)) return rosterThumbs.get(key);
+  rosterThumbs.set(key, null);
+  shrinkImage(ch.portrait).then((t) => { rosterThumbs.set(key, t); publishRoster(); }).catch(() => rosterThumbs.set(key, ''));
+  return null;
+}
+// Chaque appareil annonce au groupe ses personnages (nom, joueur, peuple, métier, vignette) :
+// liste des personnages dans la carte du groupe, et dons d'objets
 function publishRoster() {
   if (!group.shared || ui.guest) return;
   const ro = G().roster || {};
   for (const ch of store.list()) {
     if (ch.stub || !inActiveGroup(ch)) continue;
-    const v = { name: ch.name || 'Sans nom', player: author(), owner: cloud.uid() || '' };
     const cur = ro[ch.id];
-    if (cur && cur.name === v.name && cur.player === v.player) continue;
+    const thumb = rosterThumb(ch);
+    const v = { name: ch.name || 'Sans nom', player: ownerName(), owner: cloud.uid() || '',
+      kin: (ch.kin === 'autre' ? ch.kinName : R.KIN[ch.kin]?.name) || '',
+      prof: (ch.profession === 'autre' ? ch.professionName : R.PROF[ch.profession]?.name) || '',
+      thumb: thumb ?? cur?.thumb ?? '' };
+    if (cur && ['name', 'player', 'kin', 'prof', 'thumb'].every((f) => (cur[f] || '') === v[f])) continue;
     try { group.apply({ t: 'ro:set', cid: ch.id, v }, ch.name); } catch { /* hors ligne : on réessaiera */ }
   }
 }
@@ -3898,7 +3970,7 @@ const A = {
     if (!cloud.user()) { toast('Connecte-toi d’abord : le MJ est reconnu par son compte'); store.sync({ interactive: true }); return; }
     openDialog({
       title: 'Je suis le meneur de jeu',
-      body: `<p class="small">Saisis le <b>code MJ</b> que l’administrateur du groupe t’a donné (il l’obtient dans l’onglet Groupe, bouton « Code MJ »). Pas besoin de créer un personnage.</p>
+      body: `<p class="small">Saisis le <b>code MJ</b> que l’administrateur du groupe t’a donné (il l’obtient dans l’onglet Groupe, bouton « Inviter MJ »). Pas besoin de créer un personnage.</p>
         <div class="fields">${F.text('code', 'Code MJ', '', 'full', 'autofocus autocapitalize="characters" placeholder="Ex. MJ7K2QPX"')}</div>`,
       actions: [cancel, { label: 'Entrer comme MJ', primary: true, onClick: (f) => {
         (async () => {
@@ -3908,24 +3980,13 @@ const A = {
       } }],
     });
   },
-  // Administrateur : obtenir (ou renouveler) le code MJ à donner au meneur de jeu
+  // Administrateur : inviter le MJ (obtenir ou renouveler le code MJ)
   mjCode() {
     const sh = group.shared; if (!sh || !isAdmin()) return;
     const KEY = `dragonbane.mjInvite.${sh.id}`;
-    const show = (code) => openDialog({
-      title: 'Code MJ',
-      body: `<p class="small">Donne ce code au <b>meneur de jeu</b> : sur la première page de l’appli (ou dans le menu ⋮), il touche « Je suis le meneur de jeu » et le saisit. Il entre dans le groupe comme MJ et voit toutes les fiches, notes privées comprises. Ne le donne pas aux joueurs.</p>
-        <div class="share-code">${esc(code)}</div>
-        <p class="small muted">« Nouveau code » rend l’ancien inutilisable.</p>`,
-      actions: [
-        { label: 'Nouveau code', cls: 'ghost', onClick: () => { make(code); return false; } }, 'spacer',
-        { label: 'Copier', cls: 'ghost', onClick: () => { navigator.clipboard?.writeText(code).then(() => toast('Code copié')); return false; } },
-        ...(navigator.share ? [{ label: 'Envoyer', cls: 'ghost', onClick: () => { navigator.share({ text: `Code MJ du groupe « ${sh.name} » (Fiche Dragonbane) : ${code}` }).catch(() => {}); return false; } }] : []),
-        closeBtn,
-      ],
-    });
+    const show = (code) => inviteDialog({ mj: true, code, onRenew: (old) => make(old) });
     const make = async (old) => {
-      const code = `MJ${Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('')}`;
+      const code = newCode('MJ');
       try {
         await cloud.createMJInvite(code, sh.id);
         if (old) cloud.revokeMJInvite(old).catch(() => {});
@@ -4454,7 +4515,7 @@ const A = {
     const pickOwner = leaves && isAdmin() && others.length;
     const def = others.find(([u]) => u === sh.mj)?.[0] || others[0]?.[0];
     const text = (asMJ ? `Quitter « ${esc(sh.name)} » ?${isMJ() ? ' Tu ne seras plus son MJ.' : ''}`
-      : `<b>${esc(c?.name || 'Ton personnage')}</b> quittera « ${esc(sh.name)} » et repassera sans groupe. Tu pourras revenir avec le code <b>${esc(sh.id)}</b>.`)
+      : `<b>${esc(c?.name || 'Ton personnage')}</b> quittera « ${esc(sh.name)} » et repassera sans groupe. Tu pourras revenir avec le code joueur <b>${esc(sh.invite || sh.id)}</b>.`)
       + (pickOwner ? `</p><p class="small">🔑 Tu es l’administrateur : qui le devient à ta place (code MJ, « Je serai le MJ ») ?</p><p><select name="owner">${others.map(([u, n]) => `<option value="${esc(u)}" ${u === def ? 'selected' : ''}>${esc(n || 'Membre')}${u === sh.mj ? ' (MJ)' : ''}</option>`).join('')}</select>` : '');
     confirmDialog('Quitter le groupe', text, 'Quitter', async (f) => {
       try {
