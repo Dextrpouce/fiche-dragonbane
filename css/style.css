@@ -979,3 +979,16 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .persos-head h2 { margin-bottom: 4px; }
 .mj-card.mj-paper { border: 1px dashed rgba(120, 90, 40, .45); }
 .tag.gear { background: rgba(120, 90, 40, .14); font-size: .72rem; }
+
+/* Décharger le sac (sortie de donjon) */
+.base-pin { font-size: .8em; }
+.unload { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow: auto; margin: 6px 0; }
+.unload-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(120, 90, 40, .15); }
+.unload-row select { max-width: 130px; font-size: .85rem; }
+.unload-name { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.unload-name span { overflow: hidden; text-overflow: ellipsis; }
+.unload-sell { display: flex; gap: 3px; align-items: center; font-size: .8rem; white-space: nowrap; }
+.unload-row.based { opacity: .55; }
+.unload-row.based .unload-base { background: rgba(61, 110, 58, .2); border-radius: 6px; }
+.unload-load { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+@media (max-width: 520px) { .unload-row { grid-template-columns: 1fr auto; } .unload-row select { grid-column: 1; max-width: none; } }

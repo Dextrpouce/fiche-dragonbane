@@ -1273,7 +1273,7 @@ function viewSac(c) {
     <div class="step"><button data-act="money" data-k="${k}" data-d="-1">−</button>${bind(`money.${k}`, c.money[k], 'number')}<button data-act="money" data-k="${k}" data-d="1">+</button></div></div>`;
   const items = c.items.map((it, i) => `<button class="list-item ${it.worn ? 'worn' : ''}" data-act="editItem" data-i="${i}">
       <span class="badge soft" title="Encombrement">${it.worn ? '—' : (+it.weight || 0) * (+it.qty || 1)}</span>
-      <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
+      <span class="li-main"><div class="li-title">${it.base ? '<span class="base-pin" title="Équipement de base : reste dans le sac">📌</span> ' : ''}${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
     </button>`).join('') || '<div class="empty">Sac vide.</div>';
   const weapons = c.weapons.map((w, i) => {
     const sk = c.skills.find((s) => s.id === w.skill);
@@ -1321,6 +1321,7 @@ function viewSac(c) {
     <section class="card span-all">
       <h2>Équipement</h2>
       ${items}
+      ${unloadButton(c)}
       <div class="add-row"><button class="btn ghost small" data-act="editItem" data-i="-1">${icon('bag')} Choisir dans la liste de matériel</button></div>
       <form class="quick-add" data-form="quickItem"><input name="item" placeholder="Ajouter un objet (ex. Corde, Torche…)"><button class="btn small" type="submit">${icon('plus')}</button></form>
     </section>
@@ -3586,6 +3587,7 @@ function editItem(i) {
       ${F.num('weight', 'Encombrement (par unité)', it.weight)}
       ${F.area('notes', 'Notes', it.notes)}
       ${F.check('worn', 'Porté sur soi (ne compte pas : armure portée, vêtements…)', it.worn, 'full')}
+      ${C().stub ? '' : F.check('base', '📌 Équipement de base : reste toujours dans mon sac (pas déchargé en sortie de donjon)', !!it.base, 'full')}
       ${i < 0 ? buyCheck() : ''}
       ${i >= 0 && giveTargets(c).length ? F.select('dest', 'Ranger dans le groupe ou donner', '', [['', '— Garder dans mon sac —'], ...giveTargets(c)], 'full') + (+it.qty > 1 ? F.num('destQty', 'Combien', it.qty) : '') : ''}
     </div>`,
@@ -3605,6 +3607,7 @@ function editItem(i) {
           toast(`Acheté : −${fmtMoney(price)}`);
         }
         Object.assign(it, { name: f.name.value.trim() || 'Objet', qty: Math.max(1, num(f.qty.value)), weight: num(f.weight.value), notes: f.notes.value.trim(), worn: f.worn.checked });
+        if (f.base) it.base = f.base.checked;
         if (i < 0) c.items.push(it);
         if (f.dest?.value) {
           const n = clamp(f.destQty ? num(f.destQty.value) : it.qty, 1, it.qty);
@@ -3615,6 +3618,70 @@ function editItem(i) {
       } },
     ],
     onOpen: (f) => { if (f.lib) f._price = wireGearPicker(f, (t) => `Acheter pour ${fmtMoney(t)} avec ma bourse (j’ai ${fmtMoney(totalCopper(c.money))})`); },
+  });
+}
+
+// Sortie de donjon : tout ce qui n'est pas l'équipement de base part sur les montures et véhicules, selon la place
+const unloadTargets = () => G().carriers.filter((k) => !isPerso(k));
+function unloadButton(c) {
+  if (c.stub || ui.guest || ui.mjView || !unloadTargets().length) return '';
+  const n = c.items.filter((it) => !it.base).length;
+  return n ? `<div class="add-row"><button class="btn small" data-act="unload">📦 Décharger (${n} objet${n > 1 ? 's' : ''} hors équipement de base)</button></div>`
+    : '<p class="small muted">📌 Tout ton sac est de l’équipement de base.</p>';
+}
+// Proposition : les plus encombrants d'abord, chacun sur le transport qui a le plus de place libre
+function unloadPlan(c) {
+  const ks = unloadTargets(); const free = Object.fromEntries(ks.map((k) => [k.id, R.carrierCapacity(k) - R.carrierLoad(k)]));
+  const list = c.items.map((it, i) => ({ it, i, enc: it.worn ? 0 : (+it.weight || 0) * (+it.qty || 1) })).filter((x) => !x.it.base);
+  [...list].sort((a, b) => b.enc - a.enc).forEach((x) => {
+    const best = ks.reduce((m, k) => (free[k.id] > free[m.id] ? k : m), ks[0]);
+    x.k = best.id; free[best.id] -= x.enc;
+  });
+  return { list, ks };
+}
+function unloadDialog() {
+  const c = C(); const { list, ks } = unloadPlan(c);
+  if (!list.length) return toast('Rien à décharger : tout est de l’équipement de base');
+  const opts = (sel) => ks.map((k) => `<option value="${k.id}" ${k.id === sel ? 'selected' : ''}>${carrierEmoji(k)} ${esc(k.name)}</option>`).join('');
+  openDialog({
+    title: '📦 Décharger le sac',
+    body: `<p class="small muted">Décoche ce que tu gardes sur toi. 📌 le range dans ton équipement de base (il ne sera plus proposé).</p>
+      <div class="unload">${list.map((x) => `<div class="unload-row" data-i="${x.i}">
+        <label class="unload-name"><input type="checkbox" name="u_${x.i}" checked><span><b>${esc(x.it.name)}</b>${+x.it.qty > 1 ? ` ×${x.it.qty}` : ''}${gearTag(x.it)}<small class="muted"> · ${+x.enc.toFixed(2)}</small></span></label>
+        <select name="k_${x.i}">${opts(x.k)}</select>
+        <label class="unload-sell" title="Le groupe le met en vente"><input type="checkbox" name="s_${x.i}" ${x.it.gear ? 'checked' : ''}><span>À vendre</span></label>
+        <button type="button" class="icon-btn small unload-base" data-base="${x.i}" title="Équipement de base : le garder toujours">📌</button>
+      </div>`).join('')}</div>
+      <div class="unload-load small">${ks.map((k) => `<span data-load="${k.id}"></span>`).join('')}</div>`,
+    actions: [cancel, { label: '📦 Décharger', primary: true, onClick: (f) => {
+      const go = list.filter((x) => f[`u_${x.i}`]?.checked && !x.base);
+      const based = list.filter((x) => x.base);
+      based.forEach((x) => { x.it.base = true; });
+      const moved = []; const per = {};
+      for (const x of go) {
+        const k = G().carriers.find((y) => y.id === f[`k_${x.i}`].value); if (!k) continue;
+        const sell = !!f[`s_${x.i}`]?.checked;
+        const { base, worn, id, ...rest } = x.it;
+        if (gApply({ t: 'itemAdd', k: k.id, from: c.name, item: { ...rest, id: R.uid(), ...(sell ? { sell: true, value: 0 } : {}) } })) { moved.push(x.it); per[k.name] = (per[k.name] || 0) + 1; }
+      }
+      c.items = c.items.filter((it) => !moved.includes(it));
+      commit();
+      toast(moved.length ? `📦 ${moved.length} objet${moved.length > 1 ? 's' : ''} déchargé${moved.length > 1 ? 's' : ''} : ${Object.entries(per).map(([n, q]) => `${q} sur ${n}`).join(', ')}` : based.length ? '📌 Équipement de base mis à jour' : 'Rien de déchargé');
+    } }],
+    onOpen: (f) => {
+      // Place restante sur chaque transport, recalculée à chaque changement
+      const upd = () => {
+        const add = {}; list.forEach((x) => { if (f[`u_${x.i}`].checked && !x.base) add[f[`k_${x.i}`].value] = (add[f[`k_${x.i}`].value] || 0) + x.enc; });
+        ks.forEach((k) => { const el = f.querySelector(`[data-load="${k.id}"]`); const load = R.carrierLoad(k) + (add[k.id] || 0); const cap = R.carrierCapacity(k);
+          el.className = load > cap ? 'bad' : ''; el.textContent = `${carrierEmoji(k)} ${k.name} : ${+load.toFixed(2)}/${cap}`; });
+      };
+      f.addEventListener('change', upd);
+      f.querySelectorAll('[data-base]').forEach((b) => { b.onclick = () => {
+        const x = list.find((y) => y.i === +b.dataset.base); x.base = !x.base;
+        const row = b.closest('.unload-row'); row.classList.toggle('based', x.base); f[`u_${x.i}`].checked = !x.base; f[`u_${x.i}`].disabled = x.base; upd();
+      }; });
+      upd();
+    },
   });
 }
 
@@ -4432,6 +4499,7 @@ const A = {
   earn() { moneyDialog(1); },
   toggleBackpack() { const c = C(); c.backpack = !c.backpack; commit(); },
   editItem(el) { editItem(+el.dataset.i); },
+  unload() { unloadDialog(); },
   wishEdit(el) { wishDialog(+el.dataset.i); },
   wishSend(el) { wishSend(+el.dataset.i); },
   reqNew() { reqNewDialog(); },
