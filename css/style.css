@@ -1065,6 +1065,8 @@ body.ps-open { overflow: hidden; }
 .ps-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; pointer-events: none; }
 .ps-t { position: absolute; white-space: nowrap; overflow: hidden; display: flex; align-items: flex-end; }
 .ps-t.ps-c { justify-content: center; align-items: center; text-align: center; }
+/* Caveat : l'encre des chiffres est décalée à droite et vers le bas dans sa boîte ; on la recentre */
+.ps-t.ps-c { transform: translate(-.13em, -.05em); }
 .ps-t[style*="text-align:center"] { justify-content: center; }
 .ps-multi, .ps-list { display: block; white-space: normal; overflow-wrap: anywhere; }
 .ps-name { font-weight: 700; color: #5a1712; letter-spacing: .02em; }

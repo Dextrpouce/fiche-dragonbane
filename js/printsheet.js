@@ -83,7 +83,7 @@ export function sheetHTML(c, { player = '' } = {}) {
 
   // ---- Attributs
   for (const a of R.ATTRS) {
-    add(center(ATTR_X[a.key], 163.5, c.attrs[a.key], { size: 15, w: 24, cls: 'ps-big' }));
+    add(center(ATTR_X[a.key], 163, c.attrs[a.key], { size: 15, w: 24, cls: 'ps-big' }));
   }
 
   // ---- Valeurs dérivées
@@ -133,14 +133,14 @@ export function sheetHTML(c, { player = '' } = {}) {
   // ---- Armure et heaume
   const banes = (a) => a?.banes || '';
   if (c.armor?.name || +c.armor?.rating) {
-    add(center(61, 634, +c.armor.rating || 0, { size: 15, w: 20, cls: 'ps-big' }));
+    add(center(61, 637, +c.armor.rating || 0, { size: 15, w: 20, cls: 'ps-big' }));
     add(scroll(97, 200, 620, 640, c.armor.name));
   }
   add(diamond(90.4, 659.2, has(banes(c.armor), 'Acrobatie')));
   add(diamond(148.5, 659.2, has(banes(c.armor), 'Discrétion')));
   add(diamond(90.4, 667.7, has(banes(c.armor), 'Esquive')));
   if (c.helmet?.name || +c.helmet?.rating) {
-    add(center(238, 630, +c.helmet.rating || 0, { size: 13, w: 18, cls: 'ps-big' }));
+    add(center(238, 626, +c.helmet.rating || 0, { size: 13, w: 18, cls: 'ps-big' }));
     add(scroll(264, 388, 620, 640, c.helmet.name));
   }
   const hb = banes(c.helmet);
