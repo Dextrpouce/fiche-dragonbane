@@ -73,7 +73,9 @@ export function sheetHTML(c, { player = '' } = {}) {
   const add = (s) => { if (s) out.push(s); };
 
   // ---- En-tête
-  add(center(306, 93.5, c.name, { size: 12.5, w: 166, cls: 'ps-name' }));
+  // Nom écrit dans le parchemin, par-dessus l'étiquette « NOM » (estompée sous l'écriture)
+  if (c.name) add(`<i class="ps-patch" style="left:${px(284)};top:${py(98.5)};width:${px(44)};height:${py(13)}"></i>`);
+  add(center(306, 104.5, c.name, { size: 12.5, w: 160, cls: 'ps-name' }));
   add(text(68, 205, 39.5, player));
   add(text(68, 136, 56, R.kinName(c)));
   add(text(156, 205, 56, R.AGE[c.age]?.name || ''));

@@ -1086,4 +1086,4 @@ body.ps-open { overflow: hidden; }
   .ps-bar { display: none; }
   .ps-page { width: 100%; max-width: calc((100vh - 1mm) * 612.283 / 790.866); margin: 0 auto; }
   .ps-sheet { box-shadow: none; break-inside: avoid; }
-}.ps-scroll { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.02; }
+}.ps-scroll { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.02; }.ps-patch { position: absolute; background: radial-gradient(closest-side, rgb(217, 195, 152) 62%, rgba(217, 195, 152, 0)); }
