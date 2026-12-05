@@ -4910,12 +4910,11 @@ function download(name, text) {
 function printSheet(c) {
   if (!c || c.stub) return;
   document.getElementById('printSheet')?.remove();
-  const opts = { player: ui.guest ? '' : cloud.user()?.displayName || '', state: true };
+  const opts = { player: ui.guest ? '' : cloud.user()?.displayName || '' };
   const box = document.createElement('div');
   box.id = 'printSheet';
   box.innerHTML = `<div class="ps-bar">
       <button class="btn small" data-ps="print">${icon('print')} Imprimer / PDF</button>
-      <label class="ps-opt"><input type="checkbox" data-ps="state" checked> État du moment <small>(PV, PVol, états, jets contre la mort, repos)</small></label>
       <label class="ps-opt">Joueur <input data-ps="player" value="${esc(opts.player)}" placeholder="Ton nom"></label>
       <button class="btn small ghost-dark" data-ps="close">Fermer</button>
     </div>
@@ -4929,7 +4928,6 @@ function printSheet(c) {
   document.fonts?.ready.then(draw);
   const close = () => { box.remove(); document.body.classList.remove('ps-open'); };
   box.querySelector('[data-ps=close]').onclick = close;
-  box.querySelector('[data-ps=state]').onchange = (e) => { opts.state = e.target.checked; draw(); };
   box.querySelector('[data-ps=player]').oninput = (e) => { opts.player = e.target.value; draw(); };
   box.querySelector('[data-ps=print]').onclick = async () => {
     const img = page.querySelector('.ps-bg');

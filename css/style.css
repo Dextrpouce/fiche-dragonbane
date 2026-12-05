@@ -1071,11 +1071,9 @@ body.ps-open { overflow: hidden; }
 .ps-big { font-weight: 700; }
 .ps-tr { font-weight: 700; text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .12em; }
 .ps-pool { color: #1a1a1a; font-weight: 700; }
-.ps-pool small { font-weight: 500; opacity: .75; }
 .ps-dia { position: absolute; background: var(--ps-ink); transform: rotate(45deg) scale(.78); border-radius: 1px; }
 .ps-dia.red { background: #a3241d; }
 .ps-dot { position: absolute; border-radius: 50%; }
-.ps-dot.spent { background: var(--ps-ink); transform: scale(.82); }
 .ps-dot.off { background: rgba(20, 20, 20, .55); transform: scale(.82); }
 
 @media print {

@@ -21,9 +21,8 @@ const GEN_ORDER = ['acrobatie', 'artisanat', 'bluff', 'chasse', 'betes', 'escamo
   'vigilance', 'langues', 'marchandage', 'mythes', 'natation', 'navigation', 'fouille', 'persuasion', 'representation', 'soins', 'survie'];
 const WPN_ORDER = ['arbaletes', 'arcs', 'bagarre', 'batons', 'couteaux', 'epees', 'frondes', 'haches', 'lances', 'marteaux'];
 
-// Cercles d'attributs, losanges d'états
+// Cercles d'attributs
 const ATTR_X = { FOR: 160, CON: 218, AGI: 276.2, INT: 334.8, VOL: 393, CHA: 450.5 };
-const COND_POS = { FOR: [160.1, 187.6], CON: [217.4, 187.6], AGI: [276.5, 187.8], INT: [335.9, 187.6], VOL: [393.7, 187.4], CHA: [451.1, 187.3] };
 const DOT_X = [464.1, 474.8, 485.6, 496.3, 507, 519.5, 530.2, 540.9, 551.7, 562.4];
 
 // Texte sur une ligne : le bas du bloc est posé sur le trait. fit : la taille baisse si le texte déborde.
@@ -53,13 +52,12 @@ function scroll(x1, x2, y1, y2, value, size = 9) {
 }
 // Losange coché
 const diamond = (x, y, on, s = 5.4, cls = '') => (on ? `<i class="ps-dia ${cls}" style="left:${px(x - s / 2)};top:${py(y - s / 2)};width:${px(s)};height:${py(s)}"></i>` : '');
-// Points de volonté / de santé : 20 ronds ; dépensés noircis, au-delà du maximum grisés
-function dots(y1, y2, cur, max) {
+// Points de volonté / de santé : 20 ronds, ceux au-delà du maximum grisés
+function dots(y1, y2, max) {
   let out = '';
   for (let i = 0; i < 20; i++) {
     const x = DOT_X[i % 10]; const y = i < 10 ? y1 : y2;
-    const st = i >= max ? 'off' : i >= cur ? 'spent' : '';
-    if (st) out += `<i class="ps-dot ${st}" style="left:${px(x - 3.6)};top:${py(y - 3.6)};width:${px(7.2)};height:${py(7.2)}"></i>`;
+    if (i >= max) out += `<i class="ps-dot off" style="left:${px(x - 3.6)};top:${py(y - 3.6)};width:${px(7.2)};height:${py(7.2)}"></i>`;
   }
   return out;
 }
@@ -67,8 +65,8 @@ function dots(y1, y2, cur, max) {
 const rangeTxt = (c, r) => (!r ? '' : r === 'FOR' ? `${c.attrs.FOR} m` : r === 'FOR×2' ? `${c.attrs.FOR * 2} m` : /^\d+$/.test(r) ? `${r} m` : r);
 const has = (list, name) => (list || '').split(/[,;]/).map(R.norm).filter(Boolean).includes(R.norm(name));
 
-// state : inclure l'état du moment (PV et PVol actuels, états, jets contre la mort, repos)
-export function sheetHTML(c, { player = '', state = true } = {}) {
+// Fiche « fraîche » : rien de l'état du moment (pas de coches d'amélioration, d'états, de PV/PVol dépensés, de jets contre la mort ni de repos)
+export function sheetHTML(c, { player = '' } = {}) {
   const sk = Object.fromEntries((c.skills || []).map((s) => [s.id, s]));
   const out = [];
   const add = (s) => { if (s) out.push(s); };
@@ -82,10 +80,9 @@ export function sheetHTML(c, { player = '', state = true } = {}) {
   add(lines(34, 205, 90.5, 17, 2, c.weakness, { size: 9, indent: 42 }));
   add(lines(408, 578, 39.5, 17, 5, c.appearance, { size: 9, indent: 48 }));
 
-  // ---- Attributs et états
+  // ---- Attributs
   for (const a of R.ATTRS) {
     add(center(ATTR_X[a.key], 163.5, c.attrs[a.key], { size: 15, w: 24, cls: 'ps-big' }));
-    if (state) add(diamond(...COND_POS[a.key], !!c.conditions?.[a.key], 6.4, 'red'));
   }
 
   // ---- Valeurs dérivées
@@ -94,23 +91,20 @@ export function sheetHTML(c, { player = '', state = true } = {}) {
   add(center(537, 234, R.movement(c), { size: 11, w: 30 }));
   add(center(543, 268, R.encLimit(c), { size: 11, w: 30 }));
 
-  // ---- Compétences (valeur sur le trait devant le nom, coche d'amélioration dans le losange)
+  // ---- Compétences (valeur sur le trait devant le nom ; les losanges des coches d'amélioration restent vides)
   GEN_ORDER.forEach((id, i) => {
     const s = sk[id]; if (!s) return;
     add(text(196, 220, SKILL_LINE(i), s.value, { size: 9, align: 'center', cls: s.trained ? 'ps-tr' : '' }));
-    add(diamond(192, 290.6 + i * 14.17, !!s.mark));
   });
   WPN_ORDER.forEach((id, i) => {
     const s = sk[id]; if (!s) return;
     add(text(323, 347, SKILL_LINE(i + 1), s.value, { size: 9, align: 'center', cls: s.trained ? 'ps-tr' : '' }));
-    add(diamond(318.8, 304.7 + i * 14.17, !!s.mark));
   });
   // Compétences secondaires : écoles de magie connues et compétences ajoutées
   const secondary = (c.skills || []).filter((s) => (s.kind === 'magie' && R.knowsMagic(s)) || (!R.SKILL[s.id] && s.name));
   secondary.slice(0, 7).forEach((s, i) => {
     add(text(323, 347, ROW(479, i), s.value, { size: 9, align: 'center', cls: s.trained ? 'ps-tr' : '' }));
     add(text(350, 430, ROW(479, i), `${s.name}${s.attr ? ` (${s.attr})` : ''}`, { size: 8 }));
-    add(diamond(318.2, 474.8 + i * 14.17, !!s.mark));
   });
 
   // ---- Capacités et sorts (15 lignes)
@@ -164,19 +158,11 @@ export function sheetHTML(c, { player = '', state = true } = {}) {
     add(text(292, 382, y, [w.broken && 'abîmée', w.features].filter(Boolean).join(', '), { size: 7.5 }));
   });
 
-  // ---- Points de volonté, de santé, jets contre la mort, repos
+  // ---- Points de volonté et de santé : le maximum seul ; les ronds au-delà sont grisés
   const mwp = R.maxWP(c); const mhp = R.maxHP(c);
-  const cwp = state ? Math.max(0, +c.wp?.cur || 0) : mwp;
-  const chp = state ? Math.max(0, +c.hp?.cur || 0) : mhp;
-  const pool = (x, y, cur, max) => `<div class="ps-t ps-c ps-pool" style="left:${px(x - 18)};width:${px(36)};top:${py(y - 8.5)};height:${py(17)};font-size:${fs(16)};line-height:${fs(17)}">${cur}<small style="font-size:${fs(10.5)}">/${max}</small></div>`;
-  add(pool(435.6, 645.5, cwp, mwp)); add(dots(638.4, 652.8, cwp, mwp));
-  add(pool(435.9, 712.6, chp, mhp)); add(dots(705.7, 720, chp, mhp));
-  if (state) {
-    [484.3, 498.5, 512.7].forEach((x, i) => add(diamond(x, 749.5, (+c.death?.succ || 0) > i)));
-    [533.9, 548.1, 562.3].forEach((x, i) => add(diamond(x, 749.5, (+c.death?.fail || 0) > i, 5.4, 'red')));
-    add(diamond(419.2, 602.7, !!c.rests?.round));
-    add(diamond(500, 602.7, !!c.rests?.stretch));
-  }
+  const pool = (x, y, max) => `<div class="ps-t ps-c ps-pool" style="left:${px(x - 18)};width:${px(36)};top:${py(y - 8.5)};height:${py(17)};font-size:${fs(16)};line-height:${fs(17)}">${max}</div>`;
+  add(pool(435.6, 645.5, mwp)); add(dots(638.4, 652.8, mwp));
+  add(pool(435.9, 712.6, mhp)); add(dots(705.7, 720, mhp));
 
   return `<div class="ps-sheet"><img class="ps-bg" src="img/fiche-dragonbane.jpg" alt="">${out.join('')}</div>`;
 }
