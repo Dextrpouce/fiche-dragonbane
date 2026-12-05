@@ -65,7 +65,8 @@ function dots(y1, y2, max) {
 const rangeTxt = (c, r) => (!r ? '' : r === 'FOR' ? `${c.attrs.FOR} m` : r === 'FOR×2' ? `${c.attrs.FOR * 2} m` : /^\d+$/.test(r) ? `${r} m` : r);
 const has = (list, name) => (list || '').split(/[,;]/).map(R.norm).filter(Boolean).includes(R.norm(name));
 
-// Fiche « fraîche » : rien de l'état du moment (pas de coches d'amélioration, d'états, de PV/PVol dépensés, de jets contre la mort ni de repos)
+// Fiche « fraîche » : rien de ce qui change en jeu (coches d'amélioration, états, PV/PVol dépensés, jets contre la mort,
+// repos, sorts préparés, armes abîmées)
 export function sheetHTML(c, { player = '' } = {}) {
   const sk = Object.fromEntries((c.skills || []).map((s) => [s.id, s]));
   const out = [];
@@ -111,8 +112,7 @@ export function sheetHTML(c, { player = '' } = {}) {
   const abil = [
     ...(c.abilities || []).map((a) => `${a.name}${a.wp ? ` (${/^\d+$/.test(a.wp) ? `${a.wp} PV` : a.wp})` : ''}`),
     ...(c.tricks || []).map((t) => `Tour : ${t.name || t}`),
-    // Le livre : marque d'un X les sorts préparés
-    ...(c.spells || []).map((s) => `${s.prepared ? '✕ ' : ''}Sort : ${s.name} (rang ${s.rank || 1})`),
+    ...(c.spells || []).map((s) => `Sort : ${s.name} (rang ${s.rank || 1})`),
   ].filter(Boolean);
   if (abil.length <= 15) abil.forEach((t, i) => add(text(36, 160, SKILL_LINE(i), t, { size: 8.5 })));
   else add(`<div class="ps-t ps-list fitv" data-fs="10" style="left:${px(36)};width:${px(124)};top:${py(282)};height:${py(214)};font-size:${fs(10)}">${abil.map(esc).join('<br>')}</div>`);
@@ -155,7 +155,7 @@ export function sheetHTML(c, { player = '' } = {}) {
     add(text(170, 210, y, rangeTxt(c, w.range), { size: 8, align: 'center' }));
     add(text(212, 256, y, w.damage, { size: 8.5, align: 'center' }));
     add(text(258, 290, y, w.durability, { size: 8.5, align: 'center' }));
-    add(text(292, 382, y, [w.broken && 'abîmée', w.features].filter(Boolean).join(', '), { size: 7.5 }));
+    add(text(292, 382, y, w.features, { size: 7.5 }));
   });
 
   // ---- Points de volonté et de santé : le maximum seul ; les ronds au-delà sont grisés
