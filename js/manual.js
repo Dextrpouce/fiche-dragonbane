@@ -114,7 +114,8 @@ export const MANUAL = [
     <p>Tout est enregistré sur l’appareil : l’appli marche <b>sans internet</b>.</p>
     <p>Menu › <b>Sauvegarde en ligne</b> : connecte-toi avec ton compte Google ou avec un e-mail et un mot de passe (« Créer un compte » la première fois) pour retrouver tes personnages et le groupe sur tous tes appareils. La pastille du nuage indique l’état : verte = à jour, jaune = en attente d’envoi, rouge = connexion à refaire.</p>
     <p>Si tu modifies le même personnage sur deux appareils hors ligne, c’est la dernière modification qui gagne.</p>
-    <p>Menu › <b>Exporter</b> crée un fichier de sauvegarde, <b>Importer</b> le recharge.</p>`],
+    <p>Menu › <b>Exporter</b> crée un fichier de sauvegarde, <b>Importer</b> le recharge.</p>
+    <p>Carnet › <b>Fiche à imprimer (PDF)</b> : la feuille de personnage officielle remplie avec ton personnage. Touche <b>Imprimer / PDF</b>, puis choisis ton imprimante ou « Enregistrer au format PDF ». Décoche <b>État du moment</b> pour une fiche « fraîche » (PV et PVol au maximum, sans états, jets contre la mort ni repos).</p>`],
   ['Installer sur le téléphone', `
     <p>Dans Chrome, ouvre le site puis menu <b>⋮</b> › <b>Installer l’application</b>. Elle s’ouvre ensuite comme une appli normale et se met à jour toute seule quand tu as du réseau.</p>`],
   ['Crédits', `

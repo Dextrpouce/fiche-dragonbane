@@ -11,6 +11,7 @@ import * as MAP from './mapstore.js';
 import { MANUAL } from './manual.js';
 import { RULES } from './combat-rules.js';
 import { group, ACCOUNT_KINDS, fortune } from './group.js';
+import { sheetHTML, fitSheet } from './printsheet.js';
 
 // ================= Utilitaires =================
 const $app = document.getElementById('app');
@@ -34,6 +35,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const fmtDate = (t) => new Date(t).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' });
 
 const ICONS = {
+  print: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>',
   charrette: '<path d="M2 7.5h13v5H2z"/><path d="M2 10h13"/><path d="M15 11.5l7-2.5"/><circle cx="8.5" cy="16.5" r="4"/><circle cx="8.5" cy="16.5" r="1"/><path d="M8.5 12.5v3M8.5 17.5v3M4.5 16.5h3M9.5 16.5h3"/>',
   chariot: '<path d="M4 12V8.5C4 6 6 4.5 8 4.5h5c2 0 4 1.5 4 4V12"/><path d="M8.5 4.5V12M12.5 4.5V12"/><path d="M2.5 12h16v3h-16z"/><path d="M18.5 13.5l3.5-1"/><circle cx="6.5" cy="18.3" r="2.7"/><circle cx="15" cy="18.3" r="2.7"/><path d="M6.5 15.6v5.4M3.8 18.3h5.4M15 15.6v5.4M12.3 18.3h5.4"/>',
   coffre: '<path d="M3 10h18v10H3z"/><path d="M3 10V8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2"/><path d="M7 4.3V20M17 4.3V20"/><path d="M10.5 9h3v4h-3z"/>',
@@ -1503,6 +1505,7 @@ function viewCarnet(c) {
     <section class="card span-all">
       <h2>Personnage</h2>
       <div class="add-row">
+        <button class="btn ghost small" data-act="printSheet">${icon('print')} Fiche à imprimer (PDF)</button>
         <button class="btn ghost small" data-act="exportOne">${icon('down')} Exporter ce personnage</button>
         <button class="btn ghost small" data-act="deleteCharacter">${icon('trash')} Supprimer</button>
       </div>
@@ -4296,6 +4299,7 @@ const A = {
   },
   exportAll() { download(`dragonbane-${new Date().toISOString().slice(0, 10)}.json`, store.exportAll()); },
   exportOne() { const c = C(); download(`${R.norm(c.name).replace(/[^a-z0-9]+/g, '-') || 'personnage'}.json`, store.exportOne(c)); },
+  printSheet() { printSheet(C()); },
   // ----- Journal (perso ou groupe : tout passe par jApply) -----
   jNew() {
     const id = R.uid();
@@ -4899,6 +4903,42 @@ function download(name, text) {
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ================= Fiche à imprimer =================
+// La feuille officielle remplie, en aperçu plein écran ; « Imprimer » ouvre la fenêtre du navigateur (Enregistrer en PDF).
+function printSheet(c) {
+  if (!c || c.stub) return;
+  document.getElementById('printSheet')?.remove();
+  const opts = { player: ui.guest ? '' : cloud.user()?.displayName || '', state: true };
+  const box = document.createElement('div');
+  box.id = 'printSheet';
+  box.innerHTML = `<div class="ps-bar">
+      <button class="btn small" data-ps="print">${icon('print')} Imprimer / PDF</button>
+      <label class="ps-opt"><input type="checkbox" data-ps="state" checked> État du moment <small>(PV, PVol, états, jets contre la mort, repos)</small></label>
+      <label class="ps-opt">Joueur <input data-ps="player" value="${esc(opts.player)}" placeholder="Ton nom"></label>
+      <button class="btn small ghost-dark" data-ps="close">Fermer</button>
+    </div>
+    <div class="ps-page"></div>`;
+  document.body.append(box);
+  document.body.classList.add('ps-open');
+  const page = box.querySelector('.ps-page');
+  const draw = () => { page.innerHTML = sheetHTML(c, opts); fitSheet(page); };
+  draw();
+  // Le texte se mesure avec les bonnes polices : on recalcule une fois qu'elles sont chargées
+  document.fonts?.ready.then(draw);
+  const close = () => { box.remove(); document.body.classList.remove('ps-open'); };
+  box.querySelector('[data-ps=close]').onclick = close;
+  box.querySelector('[data-ps=state]').onchange = (e) => { opts.state = e.target.checked; draw(); };
+  box.querySelector('[data-ps=player]').oninput = (e) => { opts.player = e.target.value; draw(); };
+  box.querySelector('[data-ps=print]').onclick = async () => {
+    const img = page.querySelector('.ps-bg');
+    if (img && !img.complete) await new Promise((r) => { img.onload = img.onerror = r; });
+    await document.fonts?.ready;
+    const title = document.title; document.title = `${c.name || 'Personnage'} - Dragonbane`; // nom proposé pour le PDF
+    window.print();
+    document.title = title;
+  };
 }
 
 // ================= Événements =================
