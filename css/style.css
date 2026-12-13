@@ -371,6 +371,8 @@ dialog#dlg > .card.wide { max-width: none; }
 @media (min-width: 720px) { dialog#dlg:has(.wide) { max-width: 760px; } }
 .dlg-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: flex-end; }
 .dlg-actions .spacer { flex: 1; }
+/* Conseil sur écran étroit : « Placer » en pleine largeur, puis Fermer et Priorités côte à côte */
+@media (max-width: 480px) { .advice-dlg .dlg-actions { display: grid; grid-template-columns: 1fr 1fr; } .advice-dlg .dlg-actions .spacer { display: none; } .advice-dlg .dlg-actions button[type=submit] { grid-column: 1 / -1; order: -1; } }
 
 .roll-target { text-align: center; font-size: 17px; }
 .roll-target b { font-family: var(--font-title); font-size: 26px; color: var(--red); font-weight: 400; }

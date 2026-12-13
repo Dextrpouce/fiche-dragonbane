@@ -5155,6 +5155,7 @@ function adviceDialog() {
     if (ok) { ok.disabled = !sel.size; ok.innerHTML = `${icon('star')} ${sel.size ? `Placer ${sel.size === a.picks.length && a.picks.every((x) => sel.has(x.s.id)) ? 'le conseil' : `${sel.size} coche${sel.size > 1 ? 's' : ''}`}` : 'Rien de choisi'}`; }
   };
   openDialog({
+    cls: 'advice-dlg',
     title: `✦ ${n} coche${n > 1 ? 's' : ''} à placer — conseil`,
     body: `<p class="small">Priorités : <b>${esc(pathsLine(c))}</b></p>
       ${a.already.length ? `<p class="small muted">Déjà cochée${a.already.length > 1 ? 's' : ''} : ${a.already.map((s) => `<b>${esc(s.name)}</b>`).join(', ')}.</p>` : ''}
@@ -5177,8 +5178,8 @@ function adviceDialog() {
         update(form);
       };
     },
-    actions: [{ label: 'Je choisis moi-même', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`); } },
-      { label: 'Mes priorités', cls: 'ghost', onClick: () => { setTimeout(() => pathsDialog(adviceDialog)); } }, 'spacer',
+    actions: [{ label: 'Fermer', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences, ou rouvre le conseil`); } },
+      { label: 'Priorités', cls: 'ghost', onClick: () => { setTimeout(() => pathsDialog(adviceDialog)); } }, 'spacer',
       { label: `${icon('star')} Placer le conseil`, primary: true, onClick: () => {
         if (!sel.size) return false;
         const chosen = a.list.filter((x) => sel.has(x.s.id));
