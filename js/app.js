@@ -2949,19 +2949,20 @@ function wishCard(c) {
     const pos = r?.status === 'demande' ? reqOpenSorted(reqs).filter((x) => x.status === 'demande').indexOf(r) + 1 : 0;
     const st = r ? `${reqBadge(r)}${r.status === 'demande' ? ` <span class="small muted">n° ${pos} · 👍 ${reqVotes(r, 1).length} · 👎 ${reqVotes(r, -1).length}</span>` : ''}` : w.reqId ? '<span class="tag">retiré du groupe</span>' : '';
     const poor = (!r || r.status !== 'achetee') && Math.max(0, (r ? reqCost(r) - (+r.paid || 0) : cost)) > totalCopper(g.money) ? ' <span class="tag bad" title="La caisse du groupe ne suffit pas">💸 trop cher</span>' : '';
-    return `<div class="wish-row">
+    return `<div class="wish-row" data-i="${i}">
+      ${c.wish.length > 1 ? `<span class="wish-handle" title="Glisser pour changer la priorité" aria-hidden="true">⠿</span><span class="wish-rank">${i + 1}</span>` : ''}
       <button class="list-item" data-act="wishEdit" data-i="${i}"><span class="li-main"><div class="li-title">${esc(w.name)}${+w.qty > 1 ? ` <span class="muted">×${w.qty}</span>` : ''} ${st}${poor}</div>
         <div class="li-sub">${[cost ? fmtMoney(cost) : '', w.where, w.notes].filter(Boolean).map(esc).join(' · ')}</div></span></button>
-      ${r ? '' : `<button class="btn small" data-act="wishSend" data-i="${i}" title="Le groupe pourra voter, puis l’acheter avec la caisse">📨 Demander au groupe</button>`}
+      ${r ? '' : `<button class="btn small" data-act="wishSend" data-i="${i}" title="Le groupe pourra voter, puis l’acheter avec la caisse">📨 Demander<span class="wish-send-x"> au groupe</span></button>`}
     </div>`;
   }).join('') || '<div class="empty">Rien pour l’instant : note ici ce que tu aimerais t’acheter chez le marchand.</div>';
   const total = (c.wish || []).reduce((t, w) => t + (+w.price || 0) * (+w.qty || 1), 0);
   return `<section class="card span-all wish">
     <h2>🛒 Ma liste de courses</h2>
-    ${rows}
+    <div class="wish-list">${rows}</div>
     ${total ? `<p class="small muted">Total : <b>${fmtMoney(total)}</b> · caisse du groupe : ${fmtMoney(totalCopper(g.money))}</p>` : ''}
     <div class="add-row"><button class="btn ghost small" data-act="wishEdit" data-i="-1">${icon('plus')} Ajouter à ma liste</button></div>
-    <p class="small muted hint">L’argent sort de la caisse du groupe : envoie une ligne au groupe, il la vote puis l’achète ou la commande (onglet Groupe). L’objet acheté arrive tout seul dans ta fiche.</p>
+    <p class="small muted hint">${(c.wish || []).length > 1 ? 'Glisse une ligne par sa poignée ⠿ pour la classer : la plus importante en haut. ' : ''}L’argent sort de la caisse du groupe : envoie une ligne au groupe, il la vote puis l’achète ou la commande (onglet Groupe). L’objet acheté arrive tout seul dans ta fiche.</p>
   </section>`;
 }
 function wishDialog(i) {
@@ -5244,6 +5245,37 @@ function printSheet(c) {
 }
 
 // ================= Événements =================
+// Liste de courses : glisser une ligne par sa poignée pour la classer (souris et tactile)
+$app.addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('.wish-handle'); if (!handle || e.button > 0) return;
+  const row = handle.closest('.wish-row'); const list = row?.parentElement; if (!list) return;
+  e.preventDefault();
+  const from = +row.dataset.i;
+  row.classList.add('dragging');
+  const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    const y = ev.clientY;
+    row.style.transform = '';
+    // Place la ligne avant la première ligne dont le milieu est sous le doigt
+    const others = [...list.querySelectorAll('.wish-row')].filter((x) => x !== row);
+    const next = others.find((x) => { const b = x.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    if (next) { if (row.nextElementSibling !== next) list.insertBefore(row, next); } else if (list.lastElementChild !== row) list.appendChild(row);
+    const b = row.getBoundingClientRect(); row.style.transform = `translateY(${Math.round(y - (b.top + b.height / 2))}px)`;
+    // Défilement de la page quand on approche du bord
+    if (y < 60) window.scrollBy(0, -12); else if (y > window.innerHeight - 60) window.scrollBy(0, 12);
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+    row.classList.remove('dragging'); row.style.transform = '';
+    if (!row.isConnected) return; // la page a été redessinée pendant le geste
+    const order = [...list.querySelectorAll('.wish-row')].map((x) => +x.dataset.i);
+    const c = C(); if (order.every((v, k) => v === k) || order.length !== c.wish.length) return;
+    c.wish = order.map((k) => c.wish[k]);
+    commit(); toast(`« ${c.wish[order.indexOf(from)].name} » en n° ${order.indexOf(from) + 1}`);
+  };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+});
 $app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;

@@ -1145,3 +1145,8 @@ body.ps-open { overflow: hidden; }
 .outfit-report p { margin: 4px 0; }
 .outfit-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
 .outfit-pick select { width: auto; max-width: 55%; }
+.wish-handle { flex: none; width: 28px; height: 40px; display: grid; place-items: center; font-size: 20px; color: var(--ink-soft); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wish-rank { flex: none; min-width: 1.4em; font-weight: 700; color: var(--ink-soft); font-variant-numeric: lining-nums; }
+.wish-row.dragging { position: relative; z-index: 5; background: var(--parch); box-shadow: 0 6px 18px rgba(40, 25, 10, .25); border-radius: 10px; }
+.wish-row.dragging .wish-handle { cursor: grabbing; }
+@media (max-width: 520px) { .wish-send-x { display: none; } .wish-row { gap: 4px; } .wish-handle { width: 24px; } }
