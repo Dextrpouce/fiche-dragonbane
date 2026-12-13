@@ -1375,12 +1375,13 @@ function viewSac(c) {
       <span class="badge soft" title="Encombrement">${it.worn ? '—' : (+it.weight || 0) * (+it.qty || 1)}</span>
       <span class="li-main"><div class="li-title">${it.base ? '<span class="base-pin" title="Équipement de base : reste dans le sac">📌</span> ' : ''}${esc(it.name)}${it.worn ? ' <span class="tag worn-tag" title="Porté sur soi : ne compte pas dans l’encombrement">👕 porté</span>' : ''}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear || magicOf(it) ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), magicSummary(magicOf(it)), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
     </button>`;
-  // Équipement par groupes : base 📌, armes et armures, le reste ; dans chaque groupe, l'ordre d'arrivée, ce qui est porté sur soi 👕 à la fin
+  // Équipement par groupes : base 📌, armes et armures, le reste ; dans chaque groupe, ordre alphabétique, ce qui est porté sur soi 👕 à la fin
   const groups = [['base', '📌 Équipement de base'], ['gear', '⚔️ Armes et armures'], ['other', '🎒 Matériel']];
   const groupOf = (it) => (it.base ? 'base' : it.gear || gearOf(it) ? 'gear' : 'other');
   const byGroup = Object.fromEntries(groups.map(([k]) => [k, []]));
-  c.items.forEach((it, i) => { if (!it.worn) byGroup[groupOf(it)].push([it, i]); });
-  c.items.forEach((it, i) => { if (it.worn) byGroup[groupOf(it)].push([it, i]); });
+  c.items.forEach((it, i) => byGroup[groupOf(it)].push([it, i]));
+  const byName = ([a], [b]) => (!!a.worn - !!b.worn) || azKey(a.name || '').localeCompare(azKey(b.name || ''), 'fr', { sensitivity: 'base', numeric: true });
+  Object.values(byGroup).forEach((list) => list.sort(byName));
   const items = groups.filter(([k]) => byGroup[k].length).map(([k, label]) => {
     const enc = byGroup[k].reduce((n, [it]) => n + (it.worn ? 0 : (+it.weight || 0) * (+it.qty || 1)), 0);
     return `<div class="inv-group"><h3 class="inv-head"><span>${label}</span><small>encombrement ${+enc.toFixed(2)}</small></h3>${byGroup[k].map(([it, i]) => itemRow(it, i)).join('')}</div>`;
