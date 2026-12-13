@@ -560,17 +560,21 @@ export function advanceAdvice(c, n = 0) {
     if (s.kind === 'magie') { bonus += 0.5; reasons.push('école connue'); }
     // Compétence jamais pratiquée (ni entraînée, ni lancée, ni arme en main) : ses bonus restent faibles,
     // sinon la voie Combat ou le bonus aux dégâts proposeraient toutes les armes du livre
-    const practiced = s.trained || u || s.goal || (s.kind === 'arme' && (c.weapons || []).some((w) => w.skill === s.id));
+    const held = s.kind === 'arme' && (c.weapons || []).some((w) => w.skill === s.id);
+    const practiced = s.trained || u || s.goal || held;
+    // Armes : on en favorise une ou deux. Seules comptent celles en main, lancées pendant la séance ou marquées ★ ;
+    // les autres n'ont ni bonus de voie ni bonus de dégâts (même entraînées : un guerrier en a six au départ)
+    const offWeapon = s.kind === 'arme' && !(held || u || s.goal);
     // Dégâts : dégâts moyens de la meilleure arme de la compétence (dés + bonus aux dégâts) comparés à la meilleure
     // arme du personnage, toutes compétences confondues. Les plus fortes valent plus, les plus faibles moins.
     let factor = 1;
-    if (s.kind === 'arme' && dmgRef > 0) {
+    if (s.kind === 'arme' && dmgRef > 0 && !offWeapon) {
       const d = dmg[s.id]; const r = d.avg / dmgRef;
       factor = 0.6 + 0.4 * r;
       if (r >= 0.95) { if (practiced) bonus += 0.3; else weak += 0.3; }
       if (d.name) reasons.push(`dégâts ≈ ${String(Math.round(d.avg * 10) / 10).replace('.', ',')} (${d.held ? 'en main : ' : ''}${d.name}, ${d.damage}${d.bonus ? ` +${d.bonus} ${d.attr}` : ''}${d.weak ? ', FOR trop faible' : ''})${r >= 0.95 ? ' : tes meilleurs' : r < 0.75 ? ' : faibles' : ''}`);
     }
-    if (rank >= 0) {
+    if (offWeapon) { reasons.push('arme ni en main, ni utilisée : ★ pour la favoriser'); } else if (rank >= 0) {
       if (custom && !practiced) weak += pathBonus(rank) * 0.5; else bonus += pathBonus(rank);
       const pth = PATH[ranked[rank]];
       reasons.push(custom ? `${pth.icon} ${pth.name.toLowerCase()}${ranked.length > 1 ? ` (voie n° ${rank + 1})` : ''}${practiced ? '' : ', jamais pratiquée'}` : 'métier');
