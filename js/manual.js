@@ -48,7 +48,7 @@ export const MANUAL = [
       <li><b>Objets magiques</b> ✨ : ouvre un objet du sac, une arme ou une armure et touche « ✨ Objet magique ». Note son effet, et ses bonus : avantage sur des compétences, bonus aux compétences (« Esquive +2 »), PV max, PVol max, armure, dégâts en plus pour une arme (« D4 »). Ils s’appliquent tout seuls tant que l’arme est à portée de main, l’armure portée, ou l’objet du sac marqué « effet actif » : le lanceur de dés en tient compte, et une ✨ le signale sur l’objet et la compétence. Écris les compétences comme sur la fiche (majuscules et accents sans importance) : un nom inconnu est refusé à l’enregistrement. Ça se cumule avec « C’est une arme » ou « Armure… », et la magie suit l’objet partout (sac, monture, don).</li>
       <li><b>Bourse</b> : or, argent, cuivre. Les dépenses rendent la monnaie toutes seules.</li>
       <li><b>Équipement</b> : « Choisir dans la liste de matériel » remplit nom et encombrement, et peut payer avec ta bourse. L’ajout rapide (« Corde », « Rations x4 ») marche aussi.</li>
-      <li>L’<b>équipement</b> du sac est rangé par groupes : 📌 équipement de base, 👕 porté sur soi, ⚔️ armes et armures, 🎒 le reste du matériel ; chaque groupe affiche son encombrement, et garde l’ordre d’arrivée des objets.</li>
+      <li>L’<b>équipement</b> du sac est rangé par groupes : 📌 équipement de base, ⚔️ armes et armures, 🎒 le reste du matériel ; chaque groupe affiche son encombrement et garde l’ordre d’arrivée des objets, ce qui est porté sur soi (👕 porté, ne compte pas) en fin de groupe.</li>
       <li>La barre d’<b>encombrement</b> vire au rouge si tu portes trop (FOR ÷ 2, +2 avec un sac à dos).</li>
     </ul>`],
   ['Progrès', `

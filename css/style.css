@@ -1153,3 +1153,4 @@ body.ps-open { overflow: hidden; }
 .inv-group + .inv-group { margin-top: 12px; }
 .inv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 2px; font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--ink-soft); border-bottom: 1px solid var(--line); }
 .inv-head small { font-weight: 400; font-size: 13px; }
+.tag.worn-tag { background: rgba(44, 107, 111, .14); color: var(--teal); font-size: .72rem; }
