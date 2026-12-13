@@ -434,6 +434,19 @@ dialog#dlg > .card.wide { max-width: none; }
 .adv b { font-family: var(--font-title); font-weight: 400; font-size: 18px; text-align: right; }
 .adv.up { background: rgba(61, 110, 58, .14); }
 .adv.up b { color: var(--green); }
+/* Conseil d'amélioration */
+.advice-list { display: grid; gap: 4px; margin: 6px 0; }
+.advice { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; padding: 6px 8px; border-radius: 8px; background: rgba(236, 197, 109, .2); border: 1px solid rgba(201, 149, 47, .35); }
+.advice .an small { color: var(--ink-soft); font-family: var(--font-title); }
+.advice .ap { font-family: var(--font-title); font-size: 18px; color: #8a5d10; text-align: right; }
+.advice .ar { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12px; }
+.advice.alt { background: none; border-style: dashed; }
+.advice.alt .ap { color: var(--ink-soft); }
+.advice-sub { margin: 10px 0 0; }
+.skill .sv .schance { display: block; margin: 1px -4px 0; font-family: var(--font-body); font-size: 10px; line-height: 14px; font-weight: 400; color: var(--ink-soft); border-radius: 5px; white-space: nowrap; }
+.skill .sv .schance.adv { background: rgba(201, 149, 47, .4); color: #6d470a; font-weight: 600; }
+.skill .sgoal { display: inline-block; padding: 0 4px; margin: -6px 0; line-height: 30px; color: #b8862c; cursor: pointer; font-size: 14px; }
+.skill .sgoal.on { color: var(--gold); }
 
 #toast {
   position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--safe-b) + 14px); transform: translate(-50%, 20px); z-index: 100;

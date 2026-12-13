@@ -436,3 +436,58 @@ export function upgradeGroup(g) {
 // Capacité réelle : base + 2 par sacoche de selle (2 au plus, animaux seulement)
 export const carrierCapacity = (k) => (+k.capacity || 0) + (CARRIER_TYPES[k.type]?.animal ? Math.min(2, +k.saddlebags || 0) * 2 : 0);
 export const carrierLoad = (k) => k.items.reduce((n, it) => n + (+it.weight || 0) * (+it.qty || 1), 0);
+
+// ----- Conseil d'amélioration (fin de séance) -----
+// Prérequis d'une capacité héroïque (« Couteaux 12 », « Arme de contact (FOR) 12 », « Haches ou Épées 12 »…) :
+// { test(compétence), level } ou null si la capacité n'a pas de prérequis de compétence
+const RANGED = ['arcs', 'arbaletes', 'frondes'];
+export function parseReq(req) {
+  const m = /^(.+?)\s+(\d+)$/.exec((req || '').trim());
+  if (!m) return null;
+  const what = norm(m[1]); const level = +m[2];
+  let test;
+  if (what === 'arme') test = (s) => s.kind === 'arme';
+  else if (what === 'arme de contact') test = (s) => s.kind === 'arme' && !RANGED.includes(s.id);
+  else if (what === 'arme de contact (for)') test = (s) => s.kind === 'arme' && !RANGED.includes(s.id) && s.attr === 'FOR';
+  else if (what === 'ecole de magie') test = (s) => s.kind === 'magie';
+  else { const names = what.split(/\s*,\s*|\s+ou\s+/).filter(Boolean); test = (s) => names.includes(norm(s.name)); }
+  return { test, level };
+}
+const CUMUL = ['robuste', 'focalise'];
+const ownedHeroic = (c, h) => !CUMUL.includes(norm(h.name)) && (c.abilities || []).some((a) => norm(a.name) === norm(h.name));
+const reqMet = (c, req, val = (s) => s.value) => { const r = parseReq(req); return !r || c.skills.some((s) => r.test(s) && val(s) >= r.level); };
+// Capacités héroïques à la portée du personnage (prérequis remplis, pas déjà acquises sauf Robuste et Focalisé)
+export const eligibleHeroic = (c) => HEROIC.filter((h) => !ownedHeroic(c, h) && reqMet(c, h.req));
+// Capacités dont le prérequis serait rempli si la compétence passait à value (et ne l'est pas encore)
+export function heroicUnlockedBy(c, skill, value) {
+  return HEROIC.filter((h) => {
+    const r = parseReq(h.req);
+    if (!r || !r.test(skill) || value < r.level || ownedHeroic(c, h)) return false;
+    return !reqMet(c, h.req);
+  });
+}
+// Chance qu'un jet d'amélioration réussisse : D20 strictement au-dessus du niveau
+export const advanceChance = (v) => (v >= 18 ? 0 : Math.max(0, Math.min(20, 20 - (+v || 0))) / 20);
+// Note chaque compétence qu'on peut encore cocher : chance de réussite × intérêt.
+// Renvoie { list: [{ s, p, score, reasons }] du meilleur au moins bon, picks : les n premières, expected : gain moyen, already }
+export function advanceAdvice(c, n = 0) {
+  const use = c.sessionUse || {};
+  const metier = new Set([...(PROF[c.profession]?.skills || []), ...(c.profession === 'mage' ? SCHOOLS[c.school]?.skills || [] : [])]);
+  const list = c.skills.filter((s) => !s.mark && s.value < 18 && !(s.kind === 'magie' && !knowsMagic(s))).map((s) => {
+    const p = advanceChance(s.value);
+    const reasons = []; let bonus = 0;
+    const u = +use[s.id] || 0;
+    if (u) { bonus += Math.min(1.2, 0.4 * u); reasons.push(`lancée ${u}× cette séance`); }
+    const opens = heroicUnlockedBy(c, s, s.value + 1);
+    if (opens.length) { bonus += 1.5; reasons.push(`→ ${s.value + 1} : ouvre ${opens.slice(0, 2).map((h) => h.name).join(', ')}${opens.length > 2 ? '…' : ''}`); }
+    if (s.value === 17) { bonus += 1; reasons.push('→ 18 : nouvelle capacité héroïque'); }
+    if (s.kind === 'arme' && (c.weapons || []).some((w) => w.skill === s.id)) { bonus += 0.5; reasons.push('arme en main'); }
+    if (s.kind === 'magie') { bonus += 0.5; reasons.push('école connue'); }
+    if (metier.has(s.id)) { bonus += 0.3; reasons.push('métier'); }
+    if (s.goal) { bonus += 1; reasons.unshift('☆ objectif'); }
+    const weight = bonus ? 1 + bonus : 0.5;
+    return { s, p, score: p * weight, reasons };
+  }).sort((a, b) => b.score - a.score || b.p - a.p || a.s.name.localeCompare(b.s.name, 'fr'));
+  const picks = list.slice(0, Math.max(0, n));
+  return { list, picks, expected: picks.reduce((t, x) => t + x.p, 0), already: c.skills.filter((s) => s.mark) };
+}

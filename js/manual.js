@@ -54,9 +54,12 @@ export const MANUAL = [
     <p>À la fin de la séance :</p>
     <ol>
       <li>Touche <b>Questions de fin de séance</b> et réponds : chaque « oui » donne une coche à placer.</li>
+      <li>Le <b>conseil</b> s’ouvre : il propose où placer tes coches. <b>Suivre le conseil</b> les place d’un coup (tu peux encore en déplacer une), <b>Je choisis moi-même</b> te laisse faire.</li>
       <li>Passe en mode <b>Progression</b> et touche les compétences à cocher.</li>
       <li>Touche <b>Jets d’amélioration</b> : D20 plus grand que le niveau = +1 (18 au plus).</li>
     </ol>
+    <p><b>Comment le conseil choisit</b> : une coche rapporte plus sur une compétence faible (niveau 6 : 70 % de chances de monter ; niveau 15 : 25 %). Il préfère aussi les compétences que tu as lancées avec l’appli pendant la séance, tes armes en main, ton école de magie, ton métier, celles qui passeraient à 12 (prérequis de capacités héroïques) ou à 18 (nouvelle capacité), et tes <b>objectifs</b>. En mode Progression, chaque compétence affiche sa chance de monter (dorée si elle est conseillée) et une étoile ☆ : touche-la pour en faire un objectif ★. Le bandeau indique combien de compétences tu amélioreras en moyenne. Le bouton <b>Conseil</b> du bandeau rouvre la fenêtre tant qu’il reste des coches à placer.</p>
+    <p>Après les jets, l’appli signale les capacités héroïques dont tu remplis désormais les prérequis ; à 18, la liste de choix ne montre que celles qui te sont accessibles.</p>
     <p>Une erreur ? Le bouton <b>↶</b> de l’historique annule la dernière opération. En <b>mode libre</b>, l’onglet Progrès affiche aussi « Coches en réserve » avec − et + pour corriger le nombre de coches à placer (la correction est notée dans l’historique).</p>`],
   ['Carnet', `
     <p>Identité, faiblesse, apparence, souvenir, compagnons et notes libres. L’identité se modifie en mode libre.</p>`],

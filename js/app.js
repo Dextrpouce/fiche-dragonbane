@@ -302,7 +302,8 @@ function render() {
     ${ui.mjView ? `<div class="banner guest-banner mj-banner">👑<span>Fiche de <b>${esc(ui.mjView.name)}</b> (${esc(ui.mjViewPlayer || 'joueur')}) — lecture seule : rien n’est enregistré.</span><button class="btn small ghost-dark" data-act="mjClose">Retour au MJ</button></div>` : ''}
     ${ui.guest ? `<div class="banner guest-banner">🎭<span>Tu joues <b>${esc(ui.guest.name)}</b> à la place de ${esc(ui.guestOwner || 'son joueur')} — mode Jeu uniquement, tout est enregistré sur sa fiche.</span><button class="btn small ghost-dark" data-act="guestEnd">Rendre</button></div>` : ''}
     ${isFree() ? `<div class="banner free-banner">${icon('edit')}<span><b>Mode libre</b> — touche une valeur pour la changer, sans jet ni contrainte.</span><button class="btn small ghost-dark" data-act="setMode" data-m="normal">Terminer</button></div>` : ''}
-    ${isProg() ? `<div class="banner prog-banner">${icon('star')}<span><b>Progression</b> — ${marked} compétence${marked > 1 ? 's' : ''} cochée${marked > 1 ? 's' : ''}${c.pendingMarks ? `, <b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} de fin de séance à placer` : ''}. ${c.pendingMarks ? 'Touche une compétence pour la cocher.' : 'Plus de coche en réserve.'}</span>
+    ${isProg() ? `<div class="banner prog-banner">${icon('star')}<span><b>Progression</b> — ${marked} compétence${marked > 1 ? 's' : ''} cochée${marked > 1 ? 's' : ''}${c.pendingMarks ? `, <b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} de fin de séance à placer` : ''}${marked ? ` (en moyenne <b>${c.skills.filter((s) => s.mark).reduce((t, s) => t + R.advanceChance(s.value), 0).toLocaleString('fr', { maximumFractionDigits: 1 })}</b> améliorée${marked > 1 ? 's' : ''})` : ''}. ${c.pendingMarks ? 'Touche une compétence pour la cocher.' : 'Plus de coche en réserve.'}</span>
+      ${c.pendingMarks && !ui.guest ? `<button class="btn small ghost-dark" data-act="advice">${icon('star')} Conseil</button>` : ''}
       <button class="btn small gold" data-act="advanceRolls" ${marked ? '' : 'disabled'}>${icon('d20')} Jets d’amélioration</button></div>` : ''}
     <main>${VIEWS[ui.tab](c)}</main>
     <nav class="tabs">${[...(c.stub ? [] : TABS), ...(isMJ() && !ui.mjView ? [['mj', 'MJ', 'crown']] : []), ...(c.stub ? TABS.filter(([k]) => ['journal', 'groupe', 'biblio'].includes(k)) : [])].filter(([k]) => k !== 'magie' || R.isCaster(c)).map(([k, l, i]) => `<button class="${ui.tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${icon(i)}<span>${l}</span></button>`).join('')}</nav>
@@ -479,6 +480,23 @@ function viewFiche(c) {
   </div>`;
 }
 
+// Mode Progression : compétences conseillées pour les coches en réserve (calculé une fois par état de la fiche)
+let advCache = null;
+function advisedIds(c) {
+  const key = `${c.id}/${c.updatedAt}/${c.pendingMarks}`;
+  if (advCache?.key !== key) advCache = { key, ids: new Set(c.pendingMarks > 0 ? R.advanceAdvice(c, c.pendingMarks).picks.map((x) => x.s.id) : []) };
+  return advCache.ids;
+}
+// Chance du jet d'amélioration, conseil et ☆ objectif (mode Progression seulement)
+const progShown = (s) => isProg() && !ui.guest && s.value < 18 && !(s.kind === 'magie' && !R.knowsMagic(s));
+// ☆ objectif, après le nom
+const progGoal = (s) => (progShown(s) ? `<span class="sgoal ${s.goal ? 'on' : ''}" data-act="goalSkill" data-id="${s.id}" title="${s.goal ? 'Objectif (toucher pour retirer)' : 'Marquer comme objectif'}">${s.goal ? '★' : '☆'}</span>` : '');
+// Chance de l'améliorer, sous le niveau (dorée si conseillée)
+function progChance(c, s) {
+  if (!progShown(s)) return '';
+  const adv = !s.mark && advisedIds(c).has(s.id);
+  return `<small class="schance ${adv ? 'adv' : ''}" title="${adv ? 'Conseillée · ' : ''}Chance de l’améliorer : D20 de ${s.value + 1} à 20">${Math.round(R.advanceChance(s.value) * 100)} %</small>`;
+}
 function skillRow(c, s) {
   const cond = c.conditions[s.attr];
   const banes = R.armorBanes(c, s);
@@ -486,9 +504,9 @@ function skillRow(c, s) {
   const max = s.value >= 18;
   return `<button class="skill ${s.trained ? 'trained' : ''} ${s.mark ? 'marked' : ''}" data-act="skill" data-id="${s.id}">
     <span class="sdot">${s.trained ? '●' : ''}</span>
-    <span class="sn">${esc(s.name)}${banes.length ? ` <small class="bane" title="Désavantage : ${esc(banes.join(', '))}">▼</small>` : ''}${mg.boons.length || mg.mod ? ` <small class="magic-mark" title="✨ ${esc([...mg.boons.map((n) => `avantage (${n})`), ...mg.mods].join(', '))}">✨${mg.mod ? sgn(mg.mod) : ''}</small>` : ''}</span>
+    <span class="sn">${esc(s.name)}${banes.length ? ` <small class="bane" title="Désavantage : ${esc(banes.join(', '))}">▼</small>` : ''}${mg.boons.length || mg.mod ? ` <small class="magic-mark" title="✨ ${esc([...mg.boons.map((n) => `avantage (${n})`), ...mg.mods].join(', '))}">✨${mg.mod ? sgn(mg.mod) : ''}</small>` : ''}${progGoal(s)}</span>
     <span class="sa ${cond ? 'cond' : ''}" title="${cond ? `${R.ATTR[s.attr].cond} : désavantage` : ''}">${s.attr}</span>
-    <span class="sv ${max ? 'max' : ''}">${s.value}</span>
+    <span class="sv ${max ? 'max' : ''}">${s.value}${progChance(c, s)}</span>
     ${max && !s.mark ? '<span class="smark"></span>' : `<span class="smark ${s.mark ? 'on' : ''}" data-act="markSkill" data-id="${s.id}" title="${s.mark ? 'Cochée pour l’amélioration' : 'Cocher après un Dragon ou un Démon'}">${s.mark ? '✦' : '✧'}</span>`}
   </button>`;
 }
@@ -1445,7 +1463,7 @@ function viewProg(c) {
         ${ui.guest ? '' : `<button class="btn gold" data-act="advanceRolls" ${marked.length ? '' : 'disabled'}>${icon('d20')} Jets d’amélioration</button>`}
       </div>
       ${ui.guest ? `<p class="small muted">🎭 Tu joues ce personnage à la place de son joueur : réponds aux questions pour lui. C’est <b>son joueur</b> qui placera les coches et fera les jets d’amélioration.</p>${c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} en attente de son joueur.</p>` : ''}`
-        : c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} à placer : passe en mode <b>Progression</b> et touche les compétences dans la Fiche. <button class="btn small gold" data-act="setMode" data-m="prog">Placer</button></p>` : ''}
+        : c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} à placer : passe en mode <b>Progression</b> et touche les compétences dans la Fiche. <button class="btn small gold" data-act="setMode" data-m="prog">Placer</button> <button class="btn small" data-act="advice">${icon('star')} Conseil</button></p>` : ''}
       ${isFree() && !ui.guest ? `<div class="marks-adjust"><span class="small">Coches en réserve <small class="muted">(correction en mode libre)</small></span><div class="step"><button data-act="marksAdjust" data-d="-1" ${c.pendingMarks ? '' : 'disabled'} aria-label="Retirer une coche">−</button><span class="val">${+c.pendingMarks || 0}</span><button data-act="marksAdjust" data-d="1" aria-label="Ajouter une coche">+</button></div></div>` : ''}
     </section>
     <section class="card">
@@ -2751,6 +2769,8 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
   };
   const settle = () => {
     st.dmg = null; st.msg = '';
+    // Jets de la séance par compétence (pour le conseil d'amélioration) ; un jet poussé ne compte pas deux fois
+    if (skill && !st.counted) { st.counted = true; c.sessionUse ??= {}; c.sessionUse[skill.id] = (+c.sessionUse[skill.id] || 0) + 1; commit(false); }
     if (skill && (st.res.dragon || st.res.demon) && !skill.mark) {
       skill.mark = 'jeu';
       st.msg = `✦ ${esc(skill.name)} est cochée pour l’amélioration.`;
@@ -3969,17 +3989,19 @@ function groupAddItemDialog(k) {
 function editAbility(i) {
   const c = C(); const a = c.abilities[i] || { id: R.uid(), name: '', wp: '', desc: '', source: isProg() ? 'Apprise' : '' };
   const owned = new Set(c.abilities.map((x) => R.norm(x.name)));
+  // Nouvelle capacité en mode Progression (compétence à 18) : seulement celles dont les prérequis sont remplis
+  const choices = i < 0 && isProg() ? R.eligibleHeroic(c) : R.HEROIC.filter((h) => !owned.has(R.norm(h.name)) || ['robuste', 'focalise'].includes(R.norm(h.name)));
   openDialog({
     title: i >= 0 ? a.name : 'Capacité héroïque',
     body: `<div class="fields">
       ${F.text('name', 'Nom', a.name, 'full', 'autofocus list="heroicList" placeholder="Choisis dans la liste ou écris un nom"')}
-      <datalist id="heroicList">${R.HEROIC.filter((h) => !owned.has(R.norm(h.name)) || ['robuste', 'focalise'].includes(R.norm(h.name))).map((h) => `<option value="${esc(h.name)}">${esc(h.req)}${h.wp ? ` · ${esc(h.wp)} PVol` : ''}</option>`).join('')}</datalist>
+      <datalist id="heroicList">${choices.map((h) => `<option value="${esc(h.name)}">${esc(h.req)}${h.wp ? ` · ${esc(h.wp)} PVol` : ''}</option>`).join('')}</datalist>
       ${F.text('wp', 'Coût en PVol', a.wp, '', 'placeholder="ex. 3"')}
       ${F.text('source', 'Origine', a.source, '', 'placeholder="Peuple, Profession, Apprise…"')}
       ${F.text('req', 'Prérequis', a.req || '', 'full', 'placeholder="ex. Épées 12"')}
       ${F.area('desc', 'Effet', a.desc)}
     </div>
-    ${i < 0 ? '<p class="small muted">Robuste et Focalisé augmentent automatiquement les PV ou PVol maximum de 2.</p>' : ''}`,
+    ${i < 0 ? `<p class="small muted">${isProg() ? `La liste ne montre que les ${choices.length} capacités dont tu remplis les prérequis. ` : ''}Robuste et Focalisé augmentent automatiquement les PV ou PVol maximum de 2.</p>` : ''}`,
     actions: [
       ...(i >= 0 ? [{ label: icon('trash'), cls: 'ghost', onClick: () => {
         const pool = R.POOL_ABILITIES[R.norm(a.name)];
@@ -4777,6 +4799,14 @@ const A = {
   },
 
   // ----- Progrès -----
+  advice() { adviceDialog(); },
+  // Mode Progression : ☆ objectif d'amélioration (le conseil le met en avant)
+  goalSkill(el) {
+    const s = C().skills.find((x) => x.id === el.dataset.id);
+    if (!s || !isProg() || ui.guest) return;
+    s.goal = !s.goal; commit();
+    toast(s.goal ? `☆ ${s.name} : objectif, le conseil la mettra en avant` : `${s.name} n’est plus un objectif`);
+  },
   endSession() {
     const c = C();
     openDialog({
@@ -4794,7 +4824,7 @@ const A = {
         if (ui.guest) { commit(); toast(`${n} coche${n > 1 ? 's' : ''} pour ${c.name} : son joueur les placera`); return; }
         ui.mode = 'prog'; ui.tab = 'fiche';
         commit();
-        toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`);
+        setTimeout(() => adviceDialog());
       } }],
     });
   },
@@ -4825,23 +4855,29 @@ const A = {
     }
     const manualUps = A.advanceRolls.manual;
     const prev = marked.map((s) => ({ id: s.id, value: s.value, mark: s.mark }));
+    // Prérequis de capacités héroïques que les +1 vont remplir (calculés avant de changer les niveaux)
+    const willUp = (s, roll) => (manualUps ? manualUps.has(s.id) : roll > s.value) && s.value < 18;
+    const opened = new Map();
     const results = marked.map((s) => {
       const roll = manualUps ? null : R.d(20);
-      const up = (manualUps ? manualUps.has(s.id) : roll > s.value) && s.value < 18;
+      const up = willUp(s, roll);
+      if (up) R.heroicUnlockedBy(c, s, s.value + 1).forEach((h) => opened.set(h.name, s.name));
       const before = s.value;
       if (up) s.value += 1;
       s.mark = false;
       return { s, roll, up, before };
     });
     const ups = results.filter((r) => r.up);
-    logEntry(c, `Amélioration : ${ups.length ? ups.map((r) => `${r.s.name} ${r.before}→${r.s.value}`).join(', ') : 'aucune compétence améliorée'}`, { type: 'advance', prev });
+    const use = c.sessionUse || {}; c.sessionUse = {}; // nouvelle séance : les jets repartent de zéro
+    logEntry(c, `Amélioration : ${ups.length ? ups.map((r) => `${r.s.name} ${r.before}→${r.s.value}`).join(', ') : 'aucune compétence améliorée'}`, { type: 'advance', prev, use });
     commit();
     const reached = ups.filter((r) => r.s.value >= 18);
     openDialog({
       title: 'Jets d’amélioration',
       body: `<div class="adv-list">${results.map((r) => `<div class="adv ${r.up ? 'up' : ''}"><span>${esc(r.s.name)}</span>${r.roll === null ? '<span class="small muted">tes dés</span>' : dieEl(20, r.roll, `small ${r.roll === 1 ? 'dragon' : r.roll === 20 ? 'demon' : ''}`)}<b>${r.up ? `${r.before} → ${r.s.value}` : `${r.before}`}</b></div>`).join('')}</div>
         <p class="small center">${ups.length} compétence${ups.length > 1 ? 's' : ''} améliorée${ups.length > 1 ? 's' : ''} sur ${results.length}.</p>
-        ${reached.length ? `<p class="small center"><b>${reached.map((r) => esc(r.s.name)).join(', ')}</b> atteint 18 : tu gagnes immédiatement une nouvelle capacité héroïque !</p>` : ''}`,
+        ${reached.length ? `<p class="small center"><b>${reached.map((r) => esc(r.s.name)).join(', ')}</b> atteint 18 : tu gagnes immédiatement une nouvelle capacité héroïque !</p>` : ''}
+        ${opened.size ? `<p class="small center">Prérequis désormais remplis : ${[...opened].map(([h, sk]) => `<b>${esc(h)}</b> <small class="muted">(${esc(sk)})</small>`).join(', ')}.</p>` : ''}`,
       actions: [
         ...(reached.length ? [{ label: 'Choisir la capacité', cls: 'gold', onClick: () => { ui.mode = 'prog'; render(); setTimeout(() => editAbility(-1)); } }] : []),
         { label: 'Terminer', primary: true, onClick: () => { ui.mode = 'normal'; render(); } },
@@ -4854,6 +4890,7 @@ const A = {
     const u = e.undo;
     if (u.type === 'advance') {
       for (const p of u.prev) { const s = c.skills.find((x) => x.id === p.id); if (s) { s.value = p.value; s.mark = p.mark; } }
+      if (u.use) c.sessionUse = u.use;
     }
     if (u.type === 'marks') {
       const left = Math.min(u.n, c.pendingMarks);
@@ -5092,6 +5129,33 @@ if (!localStorage.getItem('dragonbane.v60link')) {
   const gid = group.shared?.id;
   if (gid && group.list.find((r) => r.id === gid)?.role !== 'mj') store.list().forEach((c) => { if (!c.groupId) { c.groupId = gid; store.save(); } });
 }
+// Conseil d'amélioration : où placer les coches de fin de séance (chance de réussite × intérêt de la compétence)
+const pct = (p) => `${Math.round(p * 100)} %`;
+function adviceDialog() {
+  const c = C(); const n = +c.pendingMarks || 0;
+  if (!n || ui.guest) return;
+  const a = R.advanceAdvice(c, n);
+  if (!a.picks.length) { toast('Aucune compétence à cocher : elles sont toutes cochées ou au maximum'); return; }
+  const others = a.list.slice(a.picks.length, a.picks.length + 3);
+  const row = (x, alt) => `<div class="advice ${alt ? 'alt' : ''}"><span class="an"><b>${esc(x.s.name)}</b> <small>${x.s.value}</small></span><span class="ap">${pct(x.p)}</span><small class="ar">${x.reasons.length ? esc(x.reasons.join(' · ')) : 'facile à monter'}</small></div>`;
+  const expected = a.expected + a.already.reduce((t, s) => t + R.advanceChance(s.value), 0);
+  openDialog({
+    title: `✦ ${n} coche${n > 1 ? 's' : ''} à placer — conseil`,
+    body: `${a.already.length ? `<p class="small muted">Déjà cochée${a.already.length > 1 ? 's' : ''} : ${a.already.map((s) => `<b>${esc(s.name)}</b>`).join(', ')}.</p>` : ''}
+      <div class="advice-list">${a.picks.map((x) => row(x)).join('')}</div>
+      ${others.length ? `<p class="small muted advice-sub">Autres bonnes options</p><div class="advice-list">${others.map((x) => row(x, true)).join('')}</div>` : ''}
+      <p class="small center">En moyenne : <b>${expected.toLocaleString('fr', { maximumFractionDigits: 1 })}</b> compétence${expected >= 2 ? 's' : ''} améliorée${expected >= 2 ? 's' : ''} sur ${a.picks.length + a.already.length}.</p>
+      <p class="small muted">Le pourcentage est la chance du jet d’amélioration (D20 au-dessus du niveau). Le conseil préfère les compétences faciles à monter, celles que tu as lancées cette séance, tes armes, ton métier et les seuils (12 ouvre des capacités héroïques, 18 en donne une). En mode Progression, touche ☆ pour marquer un objectif.</p>`,
+    actions: [{ label: 'Je choisis moi-même', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`); } }, 'spacer',
+      { label: `${icon('star')} Suivre le conseil`, primary: true, onClick: () => {
+        for (const x of a.picks) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; c.pendingMarks--; }
+        ui.mode = 'prog'; ui.tab = 'fiche';
+        commit();
+        toast(`✦ ${a.picks.map((x) => x.s.name).join(', ')} : tu peux encore déplacer une coche, puis lance les jets`);
+      } }],
+  });
+}
+
 // À l'ouverture : des coches à placer ou des jets d'amélioration à faire (par exemple après une séance jouée par un autre)
 let marksReminded = false;
 function remindMarks() {
@@ -5105,7 +5169,7 @@ function remindMarks() {
     title: 'Points à dépenser',
     body: `<p><b>${esc(c.name)}</b> a ${parts.join(' et ')}.</p><p class="small muted">${pend ? 'Place les coches en mode Progression (touche les compétences dans la Fiche), puis lance les jets.' : 'D20 supérieur au niveau de la compétence = +1.'}</p>`,
     actions: [{ label: 'Plus tard', cls: 'ghost', onClick: () => {} }, 'spacer',
-      pend ? { label: `${icon('star')} Placer les coches`, primary: true, onClick: () => { ui.mode = 'prog'; ui.tab = 'fiche'; setTimeout(render); } }
+      pend ? { label: `${icon('star')} Placer les coches`, primary: true, onClick: () => { ui.mode = 'prog'; ui.tab = 'fiche'; setTimeout(() => { render(); adviceDialog(); }); } }
         : { label: `${icon('d20')} Jets d’amélioration`, primary: true, onClick: () => { setTimeout(() => A.advanceRolls()); } }],
   });
 }
