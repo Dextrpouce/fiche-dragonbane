@@ -447,6 +447,19 @@ dialog#dlg > .card.wide { max-width: none; }
 .skill .sv .schance.adv { background: rgba(201, 149, 47, .4); color: #6d470a; font-weight: 600; }
 .skill .sgoal { display: inline-block; padding: 0 4px; margin: -6px 0; line-height: 30px; color: #b8862c; cursor: pointer; font-size: 14px; }
 .skill .sgoal.on { color: var(--gold); }
+/* Priorités d'évolution (voies classées) */
+.paths { display: grid; gap: 4px; margin: 8px 0; }
+.path { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: rgba(236, 197, 109, .2); border: 1px solid rgba(201, 149, 47, .35); }
+.path.off { background: none; border-style: dashed; opacity: .65; }
+.path .prk { font-family: var(--font-title); color: #8a5d10; text-align: right; }
+.path .pn small { display: block; color: var(--ink-soft); font-size: 12px; line-height: 1.25; }
+.path .pb { font-family: var(--font-title); color: #8a5d10; font-size: 15px; }
+.path.off .pb { color: var(--ink-soft); }
+.pmv { display: flex; gap: 2px; }
+.pmv button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .5); color: var(--ink); font-size: 13px; }
+.pmv button:disabled { opacity: .3; }
+.path-sep { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; margin: 4px 0; border-top: 2px solid var(--red); color: var(--red); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.paths-line .btn, .paths-field .btn { margin-left: 4px; vertical-align: middle; }
 
 #toast {
   position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--safe-b) + 14px); transform: translate(-50%, 20px); z-index: 100;

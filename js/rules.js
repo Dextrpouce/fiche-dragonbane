@@ -1,5 +1,5 @@
 // Règles de Dragonbane : attributs, compétences, peuples, professions et calculs.
-import { ARMORS as LIB_ARMORS } from './library.js';
+import { ARMORS as LIB_ARMORS, WEAPONS as LIB_WEAPONS } from './library.js';
 // Les listes servent de suggestions : tout reste modifiable dans l'appli (mode libre).
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -470,22 +470,114 @@ export function heroicUnlockedBy(c, skill, value) {
 export const advanceChance = (v) => (v >= 18 ? 0 : Math.max(0, Math.min(20, 20 - (+v || 0))) / 20);
 // Note chaque compétence qu'on peut encore cocher : chance de réussite × intérêt.
 // Renvoie { list: [{ s, p, score, reasons }] du meilleur au moins bon, picks : les n premières, expected : gain moyen, already }
+// Voies d'évolution : le joueur les classe (c.paths : clés gardées, dans l'ordre ; les autres sont laissées de côté).
+// Sans classement, seul le Métier compte, avec un petit bonus (comportement d'origine).
+const PATH_SKILLS = {
+  combat: (s) => s.kind === 'arme' || s.id === 'esquive',
+  exploration: (s) => ['survie', 'chasse', 'vigilance', 'natation', 'equitation', 'navigation', 'acrobatie'].includes(s.id),
+  social: (s) => ['persuasion', 'bluff', 'marchandage', 'representation', 'langues'].includes(s.id),
+  ombre: (s) => ['discretion', 'escamotage', 'couteaux', 'fouille', 'acrobatie'].includes(s.id),
+  savoir: (s) => ['mythes', 'betes', 'soins', 'langues', 'fouille', 'artisanat'].includes(s.id),
+  magie: (s) => s.kind === 'magie' || s.id === 'mythes',
+};
+export const PATHS = [
+  { key: 'metier', icon: '🧰', name: 'Métier', desc: 'les compétences de ta profession' },
+  { key: 'combat', icon: '⚔️', name: 'Combat', desc: 'armes, Bagarre, Esquive' },
+  { key: 'exploration', icon: '🌲', name: 'Exploration', desc: 'Survie, Chasse et pêche, Vigilance, Natation, Équitation, Navigation, Acrobatie' },
+  { key: 'social', icon: '🗣️', name: 'Social', desc: 'Persuasion, Bluff, Marchandage, Représentation, Langues' },
+  { key: 'ombre', icon: '🗝️', name: 'Ombre', desc: 'Discrétion, Escamotage, Couteaux, Fouille, Acrobatie' },
+  { key: 'savoir', icon: '📜', name: 'Savoir', desc: 'Mythes et légendes, Connaissance des bêtes, Soins, Langues, Fouille, Artisanat' },
+  { key: 'magie', icon: '✨', name: 'Magie', desc: 'écoles de magie, Mythes et légendes' },
+];
+export const PATH = Object.fromEntries(PATHS.map((p) => [p.key, p]));
+export const PATH_BONUS = [1, 0.6, 0.3, 0.15];
+const metierSkills = (c) => new Set([...(PROF[c.profession]?.skills || []), ...(c.profession === 'mage' ? SCHOOLS[c.school]?.skills || [] : [])]);
+// Voies proposées au personnage (Magie seulement pour qui la pratique) et voies classées
+export const pathsFor = (c) => PATHS.filter((p) => p.key !== 'magie' || isCaster(c) || (c.paths || []).includes('magie'));
+export const rankedPaths = (c) => (Array.isArray(c.paths) ? c.paths : ['metier']).filter((k) => PATH[k]);
+// Meilleur rang (0 = 1re voie) d'une compétence parmi les voies classées, ou -1
+export function pathRank(c, s, metier = metierSkills(c)) {
+  return rankedPaths(c).findIndex((k) => (k === 'metier' ? metier.has(s.id) : PATH_SKILLS[k](s)));
+}
+// Attribut du bonus aux dégâts d'une compétence d'arme : celui de l'arme en main de cette compétence,
+// sinon celui des armes du livre (Haches, Épées… FOR ; Couteaux, Arcs… AGI ; Arbalètes : aucun)
+const SKILL_DMG_ATTR = (() => {
+  const n = {};
+  for (const w of LIB_WEAPONS) { const m = (n[w.skill] ??= {}); m[w.bonus || ''] = (m[w.bonus || ''] || 0) + 1; }
+  return Object.fromEntries(Object.entries(n).map(([k, m]) => [k, Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]]));
+})();
+export const damageProfile = (c) => ({ FOR: damageBonus(c.attrs.FOR), AGI: damageBonus(c.attrs.AGI) });
+// Moyenne d'une expression de dés (« 2D8 », « D10+1 »)
+export function avgDice(expr) {
+  let t = 0; const e = String(expr || '').toUpperCase().replace(/\s/g, '');
+  for (const m of e.matchAll(/([+-]?)(\d*)D(\d+)/g)) t += (m[1] === '-' ? -1 : 1) * (+m[2] || 1) * (+m[3] + 1) / 2;
+  for (const m of e.replace(/[+-]?\d*D\d+/g, '').matchAll(/([+-]?\d+)/g)) t += +m[1];
+  return t;
+}
+// Meilleure arme d'une compétence pour le personnage : ses armes en main, sinon celles du livre
+// qu'il manie sans désavantage (FOR suffisante ; boucliers exclus). Dégâts moyens = dés de l'arme + bonus aux dégâts.
+export function weaponDamage(c, s) {
+  const str = +c.attrs.FOR || 0;
+  const rate = (w, held) => {
+    const attr = w.bonus || ''; const bonus = attr ? damageBonus(c.attrs[attr]) : '';
+    const req = +(held ? w.strReq : w.str) || 0;
+    const weak = req > str; // FOR trop faible : désavantage (arme inutilisable sous la moitié)
+    const avg = (avgDice(w.damage) + (bonus ? avgDice(bonus) : 0)) * (req && str < req / 2 ? 0 : weak ? 0.6 : 1);
+    return { name: w.name, damage: w.damage, attr, bonus, avg, weak, held };
+  };
+  // Arme en main sans dégâts saisis : on se rabat sur le livre
+  const held = (c.weapons || []).filter((w) => w.skill === s.id && !w.broken && avgDice(w.damage) > 0).map((w) => rate(w, true));
+  const lib = LIB_WEAPONS.filter((w) => w.skill === s.id && !/bouclier/i.test(w.name) && (+w.str || 0) <= str).map((w) => rate(w, false));
+  const best = (l) => l.sort((a, b) => b.avg - a.avg)[0] || null;
+  return best(held) || best(lib) || { name: '', damage: '', attr: SKILL_DMG_ATTR[s.id] || '', bonus: '', avg: 0, weak: false, held: false };
+}
 export function advanceAdvice(c, n = 0) {
   const use = c.sessionUse || {};
-  const metier = new Set([...(PROF[c.profession]?.skills || []), ...(c.profession === 'mage' ? SCHOOLS[c.school]?.skills || [] : [])]);
+  const dmg = Object.fromEntries(c.skills.filter((s) => s.kind === 'arme').map((s) => [s.id, weaponDamage(c, s)]));
+  const dmgRef = Math.max(0, ...Object.values(dmg).map((d) => d.avg));
+  const metier = metierSkills(c);
+  const custom = Array.isArray(c.paths); const ranked = rankedPaths(c);
+  const pathBonus = (r) => (r < 0 ? 0 : custom ? PATH_BONUS[Math.min(r, PATH_BONUS.length - 1)] : 0.3);
   const list = c.skills.filter((s) => !s.mark && s.value < 18 && !(s.kind === 'magie' && !knowsMagic(s))).map((s) => {
     const p = advanceChance(s.value);
-    const reasons = []; let bonus = 0;
+    const reasons = []; let bonus = 0; let weak = 0;
     const u = +use[s.id] || 0;
+    const rank = pathRank(c, s, metier);
     if (u) { bonus += Math.min(1.2, 0.4 * u); reasons.push(`lancée ${u}× cette séance`); }
     const opens = heroicUnlockedBy(c, s, s.value + 1);
-    if (opens.length) { bonus += 1.5; reasons.push(`→ ${s.value + 1} : ouvre ${opens.slice(0, 2).map((h) => h.name).join(', ')}${opens.length > 2 ? '…' : ''}`); }
+    if (opens.length) {
+      // Avec des voies classées, le seuil pèse selon la voie des capacités ouvertes (combat ou voie de la compétence)
+      let f = 1;
+      if (custom) {
+        const ci = ranked.indexOf('combat');
+        const rk = opens.map((h) => (h.combat && ci >= 0 ? (rank < 0 ? ci : Math.min(ci, rank)) : rank)).filter((r) => r >= 0);
+        f = rk.length ? [1, 0.8, 0.6, 0.5][Math.min(Math.min(...rk), 3)] : 0.3;
+      }
+      bonus += 1.5 * f; reasons.push(`→ ${s.value + 1} : ouvre ${opens.slice(0, 2).map((h) => h.name).join(', ')}${opens.length > 2 ? '…' : ''}`);
+    }
     if (s.value === 17) { bonus += 1; reasons.push('→ 18 : nouvelle capacité héroïque'); }
     if (s.kind === 'arme' && (c.weapons || []).some((w) => w.skill === s.id)) { bonus += 0.5; reasons.push('arme en main'); }
     if (s.kind === 'magie') { bonus += 0.5; reasons.push('école connue'); }
-    if (metier.has(s.id)) { bonus += 0.3; reasons.push('métier'); }
+    // Compétence jamais pratiquée (ni entraînée, ni lancée, ni arme en main) : ses bonus restent faibles,
+    // sinon la voie Combat ou le bonus aux dégâts proposeraient toutes les armes du livre
+    const practiced = s.trained || u || s.goal || (s.kind === 'arme' && (c.weapons || []).some((w) => w.skill === s.id));
+    // Dégâts : dégâts moyens de la meilleure arme de la compétence (dés + bonus aux dégâts) comparés à la meilleure
+    // arme du personnage, toutes compétences confondues. Les plus fortes valent plus, les plus faibles moins.
+    let factor = 1;
+    if (s.kind === 'arme' && dmgRef > 0) {
+      const d = dmg[s.id]; const r = d.avg / dmgRef;
+      factor = 0.6 + 0.4 * r;
+      if (r >= 0.95) { if (practiced) bonus += 0.3; else weak += 0.3; }
+      if (d.name) reasons.push(`dégâts ≈ ${String(Math.round(d.avg * 10) / 10).replace('.', ',')} ${d.held ? 'avec ta' : 'avec une'} ${d.name} (${d.damage}${d.bonus ? ` +${d.bonus} ${d.attr}` : ''}${d.weak ? ', FOR trop faible' : ''})${r >= 0.95 ? ' : tes meilleurs' : r < 0.75 ? ' : faibles' : ''}`);
+    }
+    if (rank >= 0) {
+      if (custom && !practiced) weak += pathBonus(rank) * 0.5; else bonus += pathBonus(rank);
+      const pth = PATH[ranked[rank]];
+      reasons.push(custom ? `${pth.icon} ${pth.name.toLowerCase()}${ranked.length > 1 ? ` (voie n° ${rank + 1})` : ''}${practiced ? '' : ', jamais pratiquée'}` : 'métier');
+    }
     if (s.goal) { bonus += 1; reasons.unshift('☆ objectif'); }
-    const weight = bonus ? 1 + bonus : 0.5;
+    // Un intérêt réel fait passer au-dessus de 1 ; une compétence de la voie jamais pratiquée reste dans le bas (0,5 + un peu)
+    const weight = (bonus ? 1 + bonus + weak : 0.5 + weak) * factor;
     return { s, p, score: p * weight, reasons };
   }).sort((a, b) => b.score - a.score || b.p - a.p || a.s.name.localeCompare(b.s.name, 'fr'));
   const picks = list.slice(0, Math.max(0, n));

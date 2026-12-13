@@ -1464,6 +1464,7 @@ function viewProg(c) {
       </div>
       ${ui.guest ? `<p class="small muted">🎭 Tu joues ce personnage à la place de son joueur : réponds aux questions pour lui. C’est <b>son joueur</b> qui placera les coches et fera les jets d’amélioration.</p>${c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} en attente de son joueur.</p>` : ''}`
         : c.pendingMarks ? `<p class="small"><b>${c.pendingMarks}</b> coche${c.pendingMarks > 1 ? 's' : ''} à placer : passe en mode <b>Progression</b> et touche les compétences dans la Fiche. <button class="btn small gold" data-act="setMode" data-m="prog">Placer</button> <button class="btn small" data-act="advice">${icon('star')} Conseil</button></p>` : ''}
+      ${ui.guest || ui.mjView ? '' : `<p class="small paths-line">Priorités d’évolution : <b>${esc(pathsLine(c))}</b> <button class="btn small ghost" data-act="paths">Modifier</button></p>`}
       ${isFree() && !ui.guest ? `<div class="marks-adjust"><span class="small">Coches en réserve <small class="muted">(correction en mode libre)</small></span><div class="step"><button data-act="marksAdjust" data-d="-1" ${c.pendingMarks ? '' : 'disabled'} aria-label="Retirer une coche">−</button><span class="val">${+c.pendingMarks || 0}</span><button data-act="marksAdjust" data-d="1" aria-label="Ajouter une coche">+</button></div></div>` : ''}
     </section>
     <section class="card">
@@ -1511,6 +1512,7 @@ function viewCarnet(c) {
         <div class="field full"><label>Apparence</label>${bind('appearance', c.appearance, 'area', 'rows="2"')}</div>
         <div class="field full"><label>Souvenir</label>${bind('memento', c.memento)}</div>
       </div>`}
+      <div class="field full paths-field"><label>Priorités d’évolution</label><div class="ro ro-text">${esc(pathsLine(c))}${ui.guest || ui.mjView ? '' : ' <button class="btn small ghost" data-act="paths">Modifier</button>'}</div></div>
     </section>
     <section class="card">
       <h2>Compagnons et relations</h2>
@@ -4800,6 +4802,7 @@ const A = {
 
   // ----- Progrès -----
   advice() { adviceDialog(); },
+  paths() { pathsDialog(); },
   // Mode Progression : ☆ objectif d'amélioration (le conseil le met en avant)
   goalSkill(el) {
     const s = C().skills.find((x) => x.id === el.dataset.id);
@@ -5141,18 +5144,59 @@ function adviceDialog() {
   const expected = a.expected + a.already.reduce((t, s) => t + R.advanceChance(s.value), 0);
   openDialog({
     title: `✦ ${n} coche${n > 1 ? 's' : ''} à placer — conseil`,
-    body: `${a.already.length ? `<p class="small muted">Déjà cochée${a.already.length > 1 ? 's' : ''} : ${a.already.map((s) => `<b>${esc(s.name)}</b>`).join(', ')}.</p>` : ''}
+    body: `<p class="small">Priorités : <b>${esc(pathsLine(c))}</b></p>
+      ${a.already.length ? `<p class="small muted">Déjà cochée${a.already.length > 1 ? 's' : ''} : ${a.already.map((s) => `<b>${esc(s.name)}</b>`).join(', ')}.</p>` : ''}
       <div class="advice-list">${a.picks.map((x) => row(x)).join('')}</div>
       ${others.length ? `<p class="small muted advice-sub">Autres bonnes options</p><div class="advice-list">${others.map((x) => row(x, true)).join('')}</div>` : ''}
       <p class="small center">En moyenne : <b>${expected.toLocaleString('fr', { maximumFractionDigits: 1 })}</b> compétence${expected >= 2 ? 's' : ''} améliorée${expected >= 2 ? 's' : ''} sur ${a.picks.length + a.already.length}.</p>
-      <p class="small muted">Le pourcentage est la chance du jet d’amélioration (D20 au-dessus du niveau). Le conseil préfère les compétences faciles à monter, celles que tu as lancées cette séance, tes armes, ton métier et les seuils (12 ouvre des capacités héroïques, 18 en donne une). En mode Progression, touche ☆ pour marquer un objectif.</p>`,
-    actions: [{ label: 'Je choisis moi-même', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`); } }, 'spacer',
+      <p class="small muted">Le pourcentage est la chance du jet d’amélioration (D20 au-dessus du niveau). Le conseil préfère les compétences faciles à monter, celles que tu as lancées cette séance, tes armes, tes voies prioritaires (ton métier par défaut) et les seuils (12 ouvre des capacités héroïques, 18 en donne une). En mode Progression, touche ☆ pour marquer un objectif.</p>`,
+    actions: [{ label: 'Je choisis moi-même', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`); } },
+      { label: 'Mes priorités', cls: 'ghost', onClick: () => { setTimeout(() => pathsDialog(adviceDialog)); } }, 'spacer',
       { label: `${icon('star')} Suivre le conseil`, primary: true, onClick: () => {
         for (const x of a.picks) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; c.pendingMarks--; }
         ui.mode = 'prog'; ui.tab = 'fiche';
         commit();
         toast(`✦ ${a.picks.map((x) => x.s.name).join(', ')} : tu peux encore déplacer une coche, puis lance les jets`);
       } }],
+  });
+}
+
+// Voies d'évolution classées, en une ligne (« ⚔️ Combat › 🌲 Exploration »)
+const pathsLine = (c) => (Array.isArray(c.paths) ? R.rankedPaths(c).map((k) => `${R.PATH[k].icon} ${R.PATH[k].name}`).join(' › ') || 'aucune voie' : '🧰 Métier (par défaut)');
+// Classement des voies : ▲ ▼ pour réordonner ; ce qui est sous « laisser de côté » ne compte plus pour le conseil
+function pathsDialog(after = null) {
+  const c = C();
+  if (ui.guest || ui.mjView) return;
+  const all = R.pathsFor(c).map((p) => p.key);
+  const kept = R.rankedPaths(c).filter((k) => all.includes(k));
+  const order = [...kept, '|', ...all.filter((k) => !kept.includes(k))];
+  const fmt = (n) => `+${n.toLocaleString('fr')}`;
+  const draw = (box) => {
+    const sep = order.indexOf('|');
+    box.innerHTML = order.map((k, i) => {
+      if (k === '|') return `<div class="path-sep"><span>laisser de côté</span><span class="pmv"><button type="button" data-mv="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Monter la limite">▲</button><button type="button" data-mv="1" data-i="${i}" ${i === order.length - 1 ? 'disabled' : ''} aria-label="Descendre la limite">▼</button></span></div>`;
+      const p = R.PATH[k]; const on = i < sep;
+      return `<div class="path ${on ? '' : 'off'}"><span class="prk">${on ? `${i + 1}.` : ''}</span><span class="pn">${p.icon} <b>${esc(p.name)}</b><small>${esc(p.desc)}</small></span><span class="pb">${on ? fmt(R.PATH_BONUS[Math.min(i, R.PATH_BONUS.length - 1)]) : '0'}</span>
+        <span class="pmv"><button type="button" data-mv="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Monter ${esc(p.name)}">▲</button><button type="button" data-mv="1" data-i="${i}" ${i === order.length - 1 ? 'disabled' : ''} aria-label="Descendre ${esc(p.name)}">▼</button></span></div>`;
+    }).join('');
+  };
+  const done = () => { commit(); if (after) setTimeout(after); };
+  openDialog({
+    title: `Priorités de ${c.name || 'ton personnage'}`,
+    body: `<p class="small muted">Classe les voies que ton personnage veut suivre : le conseil d’amélioration favorise les compétences de la 1re, puis de la 2e… Ce qui est sous « laisser de côté » ne compte plus. Une compétence présente dans plusieurs voies prend son meilleur rang.</p>
+      <div class="paths"></div>
+      <p class="small muted">Les ★ objectifs restent prioritaires, et une compétence facile à monter garde l’avantage : la voie n’est qu’un bonus.</p>`,
+    onOpen: (form) => {
+      const box = form.querySelector('.paths'); draw(box);
+      box.onclick = (e) => {
+        const b = e.target.closest('[data-mv]'); if (!b) return;
+        const i = +b.dataset.i; const j = i + +b.dataset.mv;
+        if (j < 0 || j >= order.length) return;
+        [order[i], order[j]] = [order[j], order[i]]; draw(box);
+      };
+    },
+    actions: [cancel, { label: 'Par défaut', cls: 'ghost', onClick: () => { delete c.paths; logEntry(c, 'Priorités d’évolution : métier (par défaut)'); done(); } }, 'spacer',
+      { label: 'Valider', primary: true, onClick: () => { c.paths = order.slice(0, order.indexOf('|')); logEntry(c, `Priorités d’évolution : ${pathsLine(c)}`); done(); } }],
   });
 }
 
