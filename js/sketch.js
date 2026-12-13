@@ -77,6 +77,7 @@ export function mountSketch(wrap, sketch, onSave, opts = {}) {
   };
 
   cv.addEventListener('pointerdown', (e) => {
+    if (opts.readOnly) return; // session passée verrouillée
     if (e.pointerType === 'pen') penSeen = true;
     if (e.pointerType === 'touch' && penSeen) return; // paume posée sur l'écran
     if (st.pid !== null || e.button > 0) return;     // un seul trait à la fois

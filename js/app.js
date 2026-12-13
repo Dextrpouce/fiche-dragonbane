@@ -1623,7 +1623,7 @@ function mjSecrets(kind, id) {
   return Object.entries(mjData).flatMap(([owner, list]) => (list || []).map((ch) => ({ ch, player: members[owner] || '', t: ch.secret?.[kind]?.[id] })).filter((x) => x.t));
 }
 // Champ privé du MJ (sessions, PNJ, lieux) : rangé dans son compte, jamais envoyé au groupe
-const mjNoteField = (kind, id) => (isMJ() && id ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea data-mjn="${kind}|${id}" rows="3" placeholder="Ce que les joueurs ne savent pas…">${esc(store.mjNote(group.shared.id, kind, id))}</textarea></div>` : '');
+const mjNoteField = (kind, id, ro = '') => (isMJ() && id ? `<div class="field full j-secret mj-own"><label>👑 Notes du MJ <small>visibles par toi seul</small></label><textarea data-mjn="${kind}|${id}" rows="3"${ro} placeholder="Ce que les joueurs ne savent pas…">${esc(store.mjNote(group.shared.id, kind, id))}</textarea></div>` : '');
 const mjNoteLine = (kind, id) => { const t = isMJ() ? store.mjNote(group.shared.id, kind, id) : ''; return t ? `<p class="small npc-notes mj-note-line">👑 ${esc(t)}</p>` : ''; };
 function mjSecretBlock(kind, id) {
   const list = mjSecrets(kind, id);
@@ -1900,6 +1900,8 @@ const jShared = () => !!group.shared;
 // « ✎ Jorunda · 25 nov., 14:02 » : dernier auteur d'un champ (journal partagé)
 const jEd = (o, f) => (group.shared && o?.ed?.[f] ? `<small class="j-ed" title="Dernière modification">✎ ${esc(o.ed[f].by)} · ${fmtWhen(o.ed[f].at)}</small>` : '');
 const J = () => (jShared() ? group.state : C());
+// Session passée : en lecture seule, sauf si on demande à la modifier (bouton « Modifier »)
+const jLocked = (s) => !!s?.date && s.date < todayISO() && ui.jUnlock !== s.id;
 function jApply(op, rerender = true) {
   try {
     if (jShared()) { group.apply({ ...op, by: author(), at: Date.now() }, author()); if (rerender) render(); } else { applyJournalOp(C(), op); commit(rerender); }
@@ -1915,7 +1917,7 @@ function jSave(el, now) {
   clearTimeout(jTimers.get(el)); jTimers.delete(el);
   const save = () => {
     const value = jGuard(el); if (value === null) return;
-    if (el.dataset.jf) { const [sid, field] = el.dataset.jf.split('|'); jApply({ t: 'j:set', sid, field, value }, now && ['title', 'date'].includes(field)); }
+    if (el.dataset.jf) { const [sid, field] = el.dataset.jf.split('|'); if (field === 'date') ui.jUnlock = sid; jApply({ t: 'j:set', sid, field, value }, now && ['title', 'date'].includes(field)); }
     if (el.dataset.jt) { const [sid, tid] = el.dataset.jt.split('|'); jApply({ t: 'j:todoSet', sid, tid, v: { t: value } }, false); }
   };
   if (now) save(); else jTimers.set(el, setTimeout(save, 1200));
@@ -2364,6 +2366,8 @@ function viewJournal(c) {
     </div>`;
   }
   const sid = cur.id;
+  const lk = jLocked(cur); const ro = lk ? ' readonly' : ''; const ed = (h) => (lk ? '' : h);
+  const past = !!cur.date && cur.date < todayISO();
   return `<div class="grid journal">
     <section class="card j-list">
       <h2>Journal</h2>${shareInfo}${jTabs}
@@ -2377,57 +2381,59 @@ function viewJournal(c) {
         <h2>Pistes en cours</h2>
         ${open.map(({ s, t }) => `<label class="j-todo"><input type="checkbox" data-act="jTodo" data-sid="${s.id}" data-tid="${t.id}"><span>${esc(t.t)}</span><small>S${s.n}</small></label>`).join('')}
       </section>` : ''}
-      <section class="card j-page">
+      <section class="card j-page ${lk ? 'j-locked' : ''}">
         <div class="j-head">
           <span class="j-num">Session ${cur.n}</span>
-          ${jField(sid, 'title', cur.title, 'class="j-title" placeholder="Titre de la séance"')}
-          ${jField(sid, 'date', cur.date, 'class="j-date" type="date"')}
-          <button class="icon-btn small" data-act="jDelete" aria-label="Supprimer cette session">${icon('trash')}</button>
+          ${jField(sid, 'title', cur.title, `class="j-title" placeholder="Titre de la séance"${ro}`)}
+          ${jField(sid, 'date', cur.date, `class="j-date" type="date"${ro}`)}
+          ${past ? `<button class="btn small ${lk ? '' : 'gold'} j-lock-btn" data-act="jUnlock">${lk ? `${icon('edit')} Modifier` : '🔒 Terminer'}</button>` : ''}
+          ${ed(`<button class="icon-btn small" data-act="jDelete" aria-label="Supprimer cette session">${icon('trash')}</button>`)}
         </div>
+        ${lk ? '<p class="small muted j-lock-note">🔒 Session passée, en lecture seule pour éviter les modifications par erreur. Touche « Modifier » pour la compléter.</p>' : ''}
         <div class="j-fields">
           ${jEd(cur, 'title') || jEd(cur, 'date') ? `<div class="full j-ed-row">${jEd(cur, 'title')}</div>` : ''}
-          <div class="field full"><label>Résumé ${jEd(cur, 'summary')}</label>${jField(sid, 'summary', cur.summary, 'rows="6" placeholder="Ce qui s’est passé…"', true)}</div>
+          <div class="field full"><label>Résumé ${jEd(cur, 'summary')}</label>${jField(sid, 'summary', cur.summary, `rows="6" placeholder="${lk ? '' : 'Ce qui s’est passé…'}"${ro}`, true)}</div>
           <div class="field j-npcs"><label>PNJ rencontrés</label>
             <div class="npc-chips">${(cur.npcIds || []).map((id) => npcOf(j, id)).filter(Boolean).map((n) => `<span class="npc-chip att-${n.attitude || 'inconnu'}">
-                <button data-act="npcOpen" data-id="${n.id}">${npcFace(n, 'mini')}${npcName(n)}</button><button class="x" data-act="jNpcUnlink" data-id="${n.id}" aria-label="Retirer de la session">×</button></span>`).join('')}</div>
-            <form class="quick-add" data-form="jNpc"><input name="n" list="npcNames" autocomplete="off" placeholder="Nom du PNJ (déjà croisé ou nouveau)"><button class="btn small" type="submit">${icon('plus')}</button></form>
+                <button data-act="npcOpen" data-id="${n.id}">${npcFace(n, 'mini')}${npcName(n)}</button>${ed(`<button class="x" data-act="jNpcUnlink" data-id="${n.id}" aria-label="Retirer de la session">×</button>`)}</span>`).join('') || (lk ? '<span class="small muted">—</span>' : '')}</div>
+            ${ed(`<form class="quick-add" data-form="jNpc"><input name="n" list="npcNames" autocomplete="off" placeholder="Nom du PNJ (déjà croisé ou nouveau)"><button class="btn small" type="submit">${icon('plus')}</button></form>`)}
             <datalist id="npcNames">${j.npcs.filter((n) => !(cur.npcIds || []).includes(n.id)).map((n) => `<option value="${esc(n.name)}">`).join('')}</datalist>
-            ${cur.npcs ? `<label class="small muted">Notes</label>${jField(sid, 'npcs', cur.npcs, 'rows="2"', true)}` : ''}
+            ${cur.npcs ? `<label class="small muted">Notes</label>${jField(sid, 'npcs', cur.npcs, `rows="2"${ro}`, true)}` : ''}
           </div>
           <div class="field j-npcs j-places"><label>Lieux visités</label>
             <div class="npc-chips">${(cur.placeIds || []).map((id) => placeOf(j, id)).filter(Boolean).map((l) => `<span class="npc-chip">
-                <button data-act="placeOpen" data-id="${l.id}">${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}</button><button class="x" data-act="jPlaceUnlink" data-id="${l.id}" aria-label="Retirer de la session">×</button></span>`).join('')}</div>
-            <form class="quick-add" data-form="jPlace"><input name="n" list="placeNames" autocomplete="off" placeholder="Nom du lieu (déjà connu ou nouveau)"><button class="btn small" type="submit">${icon('plus')}</button></form>
+                <button data-act="placeOpen" data-id="${l.id}">${(PLACE_KINDS[l.kind] || PLACE_KINDS.autre)[1]} ${esc(l.name)}</button>${ed(`<button class="x" data-act="jPlaceUnlink" data-id="${l.id}" aria-label="Retirer de la session">×</button>`)}</span>`).join('') || (lk ? '<span class="small muted">—</span>' : '')}</div>
+            ${ed(`<form class="quick-add" data-form="jPlace"><input name="n" list="placeNames" autocomplete="off" placeholder="Nom du lieu (déjà connu ou nouveau)"><button class="btn small" type="submit">${icon('plus')}</button></form>`)}
             <datalist id="placeNames">${j.lieux.filter((l) => !(cur.placeIds || []).includes(l.id)).map((l) => `<option value="${esc(l.name)}">`).join('')}</datalist>
-            ${cur.places ? `<label class="small muted">Notes</label>${jField(sid, 'places', cur.places, 'rows="2"', true)}` : ''}
+            ${cur.places ? `<label class="small muted">Notes</label>${jField(sid, 'places', cur.places, `rows="2"${ro}`, true)}` : ''}
           </div>
-          <div class="field"><label>Butin et récompenses ${jEd(cur, 'loot')}</label>${jField(sid, 'loot', cur.loot, 'rows="3" placeholder="Pièces, objets trouvés, promesses…"', true)}</div>
+          <div class="field"><label>Butin et récompenses ${jEd(cur, 'loot')}</label>${jField(sid, 'loot', cur.loot, `rows="3" placeholder="${lk ? '' : 'Pièces, objets trouvés, promesses…'}"${ro}`, true)}</div>
           ${mjSecretBlock('s', sid)}
-          ${mjNoteField('s', sid)}
-          ${sh && !c.stub ? `<div class="field full j-secret"><label>🔒 Mes notes secrètes <small>visibles par toi${group.shared?.mj ? " et le MJ" : " seul"}</small></label>${bind(`secret.s.${sid}`, c.secret.s[sid] || '', 'area', 'rows="3" placeholder="Ce que tu gardes pour toi : soupçons, plans, secrets de ton personnage…"')}</div>` : ''}
+          ${mjNoteField('s', sid, ro)}
+          ${sh && !c.stub ? `<div class="field full j-secret"><label>🔒 Mes notes secrètes <small>visibles par toi${group.shared?.mj ? " et le MJ" : " seul"}</small></label>${bind(`secret.s.${sid}`, c.secret.s[sid] || '', 'area', `rows="3" placeholder="Ce que tu gardes pour toi : soupçons, plans, secrets de ton personnage…"${ro}`)}</div>` : ''}
         </div>
         <h3>Pistes et choses à faire</h3>
         ${(cur.todos || []).map((t) => `<div class="j-todo-row ${t.done ? 'done' : ''}">
-            <input type="checkbox" data-act="jTodo" data-sid="${sid}" data-tid="${t.id}" ${t.done ? 'checked' : ''}>
-            <input data-jt="${sid}|${t.id}" value="${esc(t.t)}">
-            <button class="icon-btn small" data-act="jTodoDel" data-tid="${t.id}" aria-label="Supprimer">${icon('trash')}</button>
-          </div>`).join('')}
-        <form class="quick-add" data-form="jTodo"><input name="t" placeholder="Ajouter une piste (ex. Retourner voir Maître Ulwar)"><button class="btn small" type="submit">${icon('plus')}</button></form>
+            <input type="checkbox" data-act="jTodo" data-sid="${sid}" data-tid="${t.id}" ${t.done ? 'checked' : ''}${lk ? ' disabled' : ''}>
+            <input data-jt="${sid}|${t.id}" value="${esc(t.t)}"${ro}>
+            ${ed(`<button class="icon-btn small" data-act="jTodoDel" data-tid="${t.id}" aria-label="Supprimer">${icon('trash')}</button>`)}
+          </div>`).join('') || (lk ? '<p class="small muted">Aucune piste.</p>' : '')}
+        ${ed(`<form class="quick-add" data-form="jTodo"><input name="t" placeholder="Ajouter une piste (ex. Retourner voir Maître Ulwar)"><button class="btn small" type="submit">${icon('plus')}</button></form>`)}
         <h3>Croquis</h3>
         ${cur.sketch ? `<div class="sketch" data-sketch="${cur.sketch}">
             <div class="sk-tools">
-              ${SK.COLORS.map((col, ci) => `<button class="sk-btn sk-col" data-act="skColor" data-c="${ci}" title="${col.name}"><i style="background:${col.css}"></i></button>`).join('')}
-              <button class="sk-btn" data-act="skErase" title="Gomme">${icon('eraser')}</button>
+              ${ed(`${SK.COLORS.map((col, ci) => `<button class="sk-btn sk-col" data-act="skColor" data-c="${ci}" title="${col.name}"><i style="background:${col.css}"></i></button>`).join('')}
+              <button class="sk-btn" data-act="skErase" title="Gomme">${icon('eraser')}</button>`)}
               <span class="spacer"></span>
-              <button class="sk-btn" data-act="skUndo" title="Annuler mon dernier trait">${icon('undo')}</button>
-              <button class="sk-btn" data-act="skClear" title="Tout effacer">${icon('trash')}</button>
+              ${ed(`<button class="sk-btn" data-act="skUndo" title="Annuler mon dernier trait">${icon('undo')}</button>
+              <button class="sk-btn" data-act="skClear" title="Tout effacer">${icon('trash')}</button>`)}
               <button class="btn small sk-full-btn" data-act="skFull">${icon('expand')}<span class="lbl-open">Plein écran</span><span class="lbl-close">Fermer</span></button>
             </div>
             <canvas class="sk-canvas"></canvas>
             <p class="sk-loading small muted" hidden>Chargement du croquis…</p>
           </div>
-          <p class="small muted hint">Stylet, doigt ou souris. Avec un stylet, la paume posée sur l’écran ne dessine pas ; la pression épaissit le trait.${sh ? ' Les traits des autres joueurs apparaissent en direct.' : ''}</p>`
-          : `<button class="btn ghost" data-act="jSketch">${icon('edit')} Ajouter une page de croquis</button>`}
+          ${ed(`<p class="small muted hint">Stylet, doigt ou souris. Avec un stylet, la paume posée sur l’écran ne dessine pas ; la pression épaissit le trait.${sh ? ' Les traits des autres joueurs apparaissent en direct.' : ''}</p>`)}`
+          : ed(`<button class="btn ghost" data-act="jSketch">${icon('edit')} Ajouter une page de croquis</button>`)}
       </section>
     </div>
   </div>`;
@@ -2543,7 +2549,7 @@ function afterJournal() {
   if (!sk) { wrap.querySelector('.sk-loading').hidden = false; sketchCtl = null; return; } // il arrive : on redessinera
   sk.strokes ||= [];
   const prev = sketchCtl;
-  sketchCtl = SK.mountSketch(wrap, sk, (ev) => media.strokes(sk, ev), { undoAny: !jShared() });
+  sketchCtl = SK.mountSketch(wrap, sk, (ev) => media.strokes(sk, ev), { undoAny: !jShared(), readOnly: !!wrap.closest('.j-locked') });
   if (prev) { sketchCtl.setColor(prev.color); sketchCtl.setErase(prev.erase); }
   syncSketchTools();
   if (jShared()) sketchWatch = media.watch(id, (m) => sketchCtl?.setStrokes(m.strokes));
@@ -4357,7 +4363,8 @@ const A = {
   jPlaceUnlink(el) { jApply({ t: 'j:placeUnlink', sid: ui.jSession, pid: el.dataset.id }); },
   npcOpen(el) { const n = npcOf(J(), el.dataset.id); if (n) npcDialog(n); },
   jNpcUnlink(el) { jApply({ t: 'j:npcUnlink', sid: ui.jSession, nid: el.dataset.id }); },
-  jOpen(el) { ui.jSession = el.dataset.id; render(); if (innerWidth < 720) document.querySelector('.j-page')?.scrollIntoView({ block: 'start' }); },
+  jUnlock() { ui.jUnlock = ui.jUnlock === ui.jSession ? null : ui.jSession; render(); },
+  jOpen(el) { if (el.dataset.id !== ui.jSession) ui.jUnlock = null; ui.jSession = el.dataset.id; render(); if (innerWidth < 720) document.querySelector('.j-page')?.scrollIntoView({ block: 'start' }); },
   jDelete() {
     const s = J().journal.find((x) => x.id === ui.jSession); if (!s) return;
     confirmDialog('Supprimer la session', `Supprimer la session ${s.n}${s.title ? ` « ${esc(s.title)} »` : ''}, ses notes et son croquis ?${jShared() ? ' Elle disparaîtra pour tout le groupe.' : ''} C’est définitif.`, 'Supprimer', () => {

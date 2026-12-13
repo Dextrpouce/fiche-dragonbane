@@ -1121,4 +1121,9 @@ body.ps-open { overflow: hidden; }
   .ps-bar { display: none; }
   .ps-page { width: 100%; max-width: calc((100vh - 1mm) * 612.283 / 790.866); margin: 0 auto; }
   .ps-sheet { box-shadow: none; break-inside: avoid; }
-}.ps-scroll { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.02; }.ps-patch { position: absolute; background: radial-gradient(closest-side, rgb(217, 195, 152) 62%, rgba(217, 195, 152, 0)); }
+}.ps-scroll { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.02; }.ps-patch { position: absolute; background: radial-gradient(closest-side, rgb(217, 195, 152) 62%, rgba(217, 195, 152, 0)); }/* Journal : sessions passées en lecture seule */
+.j-lock-note { margin: -4px 0 10px; }
+.j-locked input[readonly], .j-locked textarea[readonly] { background: transparent; border-color: transparent; resize: none; cursor: default; }
+.j-locked input[readonly]:focus, .j-locked textarea[readonly]:focus { outline: none; background: transparent; }
+.j-locked .j-secret textarea[readonly] { background: rgba(60, 40, 90, .04); }
+.j-locked .sk-canvas { cursor: default; }
