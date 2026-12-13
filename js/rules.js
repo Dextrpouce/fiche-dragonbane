@@ -568,7 +568,7 @@ export function advanceAdvice(c, n = 0) {
       const d = dmg[s.id]; const r = d.avg / dmgRef;
       factor = 0.6 + 0.4 * r;
       if (r >= 0.95) { if (practiced) bonus += 0.3; else weak += 0.3; }
-      if (d.name) reasons.push(`dégâts ≈ ${String(Math.round(d.avg * 10) / 10).replace('.', ',')} ${d.held ? 'avec ta' : 'avec une'} ${d.name} (${d.damage}${d.bonus ? ` +${d.bonus} ${d.attr}` : ''}${d.weak ? ', FOR trop faible' : ''})${r >= 0.95 ? ' : tes meilleurs' : r < 0.75 ? ' : faibles' : ''}`);
+      if (d.name) reasons.push(`dégâts ≈ ${String(Math.round(d.avg * 10) / 10).replace('.', ',')} (${d.held ? 'en main : ' : ''}${d.name}, ${d.damage}${d.bonus ? ` +${d.bonus} ${d.attr}` : ''}${d.weak ? ', FOR trop faible' : ''})${r >= 0.95 ? ' : tes meilleurs' : r < 0.75 ? ' : faibles' : ''}`);
     }
     if (rank >= 0) {
       if (custom && !practiced) weak += pathBonus(rank) * 0.5; else bonus += pathBonus(rank);

@@ -5139,24 +5139,53 @@ function adviceDialog() {
   if (!n || ui.guest) return;
   const a = R.advanceAdvice(c, n);
   if (!a.picks.length) { toast('Aucune compétence à cocher : elles sont toutes cochées ou au maximum'); return; }
-  const others = a.list.slice(a.picks.length, a.picks.length + 3);
-  const row = (x, alt) => `<div class="advice ${alt ? 'alt' : ''}"><span class="an"><b>${esc(x.s.name)}</b> <small>${x.s.value}</small></span><span class="ap">${pct(x.p)}</span><small class="ar">${x.reasons.length ? esc(x.reasons.join(' · ')) : 'facile à monter'}</small></div>`;
-  const expected = a.expected + a.already.reduce((t, s) => t + R.advanceChance(s.value), 0);
+  // Sélection modifiable : les conseillées sont cochées au départ ; toucher une ligne la coche ou la décoche
+  const sel = new Set(a.picks.map((x) => x.s.id));
+  const byId = Object.fromEntries(a.list.map((x) => [x.s.id, x]));
+  const others = a.list.slice(a.picks.length, a.picks.length + 5);
+  const rest = a.list.slice(a.picks.length + 5);
+  const row = (x) => `<button type="button" class="advice" data-sel="${x.s.id}" aria-pressed="false"><span class="an"><span class="ak"></span><b>${esc(x.s.name)}</b> <small>${x.s.value}</small></span><span class="ap">${pct(x.p)}</span><small class="ar">${x.reasons.length ? esc(x.reasons.join(' · ')) : 'facile à monter'}</small></button>`;
+  const alreadyP = a.already.reduce((t, s) => t + R.advanceChance(s.value), 0);
+  const fmt1 = (v) => v.toLocaleString('fr', { maximumFractionDigits: 1 });
+  const update = (form) => {
+    form.querySelectorAll('[data-sel]').forEach((b) => { const on = sel.has(b.dataset.sel); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.classList.toggle('full', !on && sel.size >= n && n > 1); });
+    const exp = alreadyP + [...sel].reduce((t, id) => t + byId[id].p, 0); const tot = sel.size + a.already.length;
+    form.querySelector('.advice-count').innerHTML = `<b>${sel.size}</b> / ${n} coche${n > 1 ? 's' : ''} choisie${sel.size > 1 ? 's' : ''}${sel.size < n ? ` <small class="muted">(${n - sel.size} restera${n - sel.size > 1 ? 'ont' : ''} en réserve)</small>` : ''} · en moyenne <b>${fmt1(exp)}</b> compétence${exp >= 2 ? 's' : ''} améliorée${exp >= 2 ? 's' : ''} sur ${tot}`;
+    const ok = form.parentElement.querySelector('.dlg-actions button[type=submit]');
+    if (ok) { ok.disabled = !sel.size; ok.innerHTML = `${icon('star')} ${sel.size ? `Placer ${sel.size === a.picks.length && a.picks.every((x) => sel.has(x.s.id)) ? 'le conseil' : `${sel.size} coche${sel.size > 1 ? 's' : ''}`}` : 'Rien de choisi'}`; }
+  };
   openDialog({
     title: `✦ ${n} coche${n > 1 ? 's' : ''} à placer — conseil`,
     body: `<p class="small">Priorités : <b>${esc(pathsLine(c))}</b></p>
       ${a.already.length ? `<p class="small muted">Déjà cochée${a.already.length > 1 ? 's' : ''} : ${a.already.map((s) => `<b>${esc(s.name)}</b>`).join(', ')}.</p>` : ''}
+      <p class="small muted">Touche une compétence pour la choisir ou l’enlever.</p>
+      <p class="small muted advice-sub">Conseillées</p>
       <div class="advice-list">${a.picks.map((x) => row(x)).join('')}</div>
-      ${others.length ? `<p class="small muted advice-sub">Autres bonnes options</p><div class="advice-list">${others.map((x) => row(x, true)).join('')}</div>` : ''}
-      <p class="small center">En moyenne : <b>${expected.toLocaleString('fr', { maximumFractionDigits: 1 })}</b> compétence${expected >= 2 ? 's' : ''} améliorée${expected >= 2 ? 's' : ''} sur ${a.picks.length + a.already.length}.</p>
-      <p class="small muted">Le pourcentage est la chance du jet d’amélioration (D20 au-dessus du niveau). Le conseil préfère les compétences faciles à monter, celles que tu as lancées cette séance, tes armes, tes voies prioritaires (ton métier par défaut) et les seuils (12 ouvre des capacités héroïques, 18 en donne une). En mode Progression, touche ☆ pour marquer un objectif.</p>`,
+      ${others.length ? `<p class="small muted advice-sub">Autres bonnes options</p><div class="advice-list">${others.map((x) => row(x)).join('')}</div>` : ''}
+      ${rest.length ? `<details class="advice-more"><summary class="small">Toutes les autres compétences (${rest.length})</summary><div class="advice-list">${rest.map((x) => row(x)).join('')}</div></details>` : ''}
+      <p class="small center advice-count"></p>
+      <p class="small muted">Le pourcentage est la chance du jet d’amélioration (D20 au-dessus du niveau). Le conseil préfère les compétences faciles à monter, celles que tu as lancées cette séance, tes armes et leurs dégâts, tes voies prioritaires (ton métier par défaut) et les seuils (12 ouvre des capacités héroïques, 18 en donne une). En mode Progression, touche ☆ pour marquer un objectif.</p>`,
+    onOpen: (form) => {
+      update(form);
+      form.onclick = (e) => {
+        const b = e.target.closest('[data-sel]'); if (!b) return;
+        const id = b.dataset.sel;
+        if (sel.has(id)) sel.delete(id);
+        else if (sel.size < n) sel.add(id);
+        else if (n === 1) { sel.clear(); sel.add(id); } // une seule coche : on remplace
+        else { toast(`Déjà ${n} compétences choisies : enlève-en une d’abord`); return; }
+        update(form);
+      };
+    },
     actions: [{ label: 'Je choisis moi-même', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences`); } },
       { label: 'Mes priorités', cls: 'ghost', onClick: () => { setTimeout(() => pathsDialog(adviceDialog)); } }, 'spacer',
-      { label: `${icon('star')} Suivre le conseil`, primary: true, onClick: () => {
-        for (const x of a.picks) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; c.pendingMarks--; }
+      { label: `${icon('star')} Placer le conseil`, primary: true, onClick: () => {
+        if (!sel.size) return false;
+        const chosen = a.list.filter((x) => sel.has(x.s.id));
+        for (const x of chosen) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; c.pendingMarks--; }
         ui.mode = 'prog'; ui.tab = 'fiche';
         commit();
-        toast(`✦ ${a.picks.map((x) => x.s.name).join(', ')} : tu peux encore déplacer une coche, puis lance les jets`);
+        toast(`✦ ${chosen.map((x) => x.s.name).join(', ')}${c.pendingMarks ? ` · ${c.pendingMarks} coche${c.pendingMarks > 1 ? 's' : ''} en réserve` : ''} : tu peux encore déplacer une coche, puis lance les jets`);
       } }],
   });
 }

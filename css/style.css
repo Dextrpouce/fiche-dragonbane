@@ -436,12 +436,19 @@ dialog#dlg > .card.wide { max-width: none; }
 .adv.up b { color: var(--green); }
 /* Conseil d'amélioration */
 .advice-list { display: grid; gap: 4px; margin: 6px 0; }
-.advice { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; padding: 6px 8px; border-radius: 8px; background: rgba(236, 197, 109, .2); border: 1px solid rgba(201, 149, 47, .35); }
+.advice { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; width: 100%; padding: 6px 8px; border-radius: 8px; background: none; border: 1px dashed rgba(201, 149, 47, .45); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .advice .an small { color: var(--ink-soft); font-family: var(--font-title); }
-.advice .ap { font-family: var(--font-title); font-size: 18px; color: #8a5d10; text-align: right; }
-.advice .ar { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12px; }
-.advice.alt { background: none; border-style: dashed; }
-.advice.alt .ap { color: var(--ink-soft); }
+.advice .ak { display: inline-block; width: 18px; color: #b8862c; }
+.advice .ak::before { content: "✧"; }
+.advice .ap { font-family: var(--font-title); font-size: 18px; color: var(--ink-soft); text-align: right; }
+.advice .ar { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12px; padding-left: 18px; }
+.advice.on { background: rgba(236, 197, 109, .3); border: 1px solid rgba(201, 149, 47, .6); }
+.advice.on .ak::before { content: "✦"; color: var(--gold); }
+.advice.on .ap { color: #8a5d10; }
+.advice.full { opacity: .55; }
+.advice-more { margin: 8px 0; }
+.advice-more summary { cursor: pointer; color: var(--ink-soft); }
+.advice-count small { font-size: 12px; }
 .advice-sub { margin: 10px 0 0; }
 .skill .sv .schance { display: block; margin: 1px -4px 0; font-family: var(--font-body); font-size: 10px; line-height: 14px; font-weight: 400; color: var(--ink-soft); border-radius: 5px; white-space: nowrap; }
 .skill .sv .schance.adv { background: rgba(201, 149, 47, .4); color: #6d470a; font-weight: 600; }
