@@ -1136,7 +1136,8 @@ body.ps-open { overflow: hidden; }
 .outfit-ico { font-size: 26px; line-height: 1; }
 .outfit .icon-btn.small { margin-left: 0; }
 .outfit-icons { display: flex; flex-wrap: wrap; gap: 6px; }
-.outfit-icon input { position: absolute; opacity: 0; pointer-events: none; }
+.outfit-icon { position: relative; }
+.outfit-icon input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; margin: 0; }
 .outfit-icon span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); font-size: 22px; cursor: pointer; }
 .outfit-icon input:checked + span { border-color: var(--red); background: rgba(179, 48, 42, .12); }
 .outfit-moves { margin: 4px 0 8px; padding-left: 20px; }
