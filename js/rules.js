@@ -283,6 +283,7 @@ export function upgradeCharacter(c) {
   c.secret ??= {}; c.secret.s ??= {}; c.secret.n ??= {}; c.secret.l ??= {};
   c.pendingMarks ??= 0;
   c.backpack ??= true;
+  c.outfits ??= []; // tenues : jeux d'équipement enregistrés (voir app.js)
   // Armure du livre enregistrée avant les bonus par type de dégâts : on ajoute ceux du livre
   // (vs absent seulement : une armure enregistrée depuis sa fenêtre garde ce qui a été saisi, même vide)
   const libVs = (a) => { if (a && a.vs === undefined) { const x = LIB_ARMORS.find((y) => norm(y.name) === norm(a.name)); if (x?.vs) a.vs = { ...x.vs }; } };
@@ -331,7 +332,8 @@ export const ARMOR_BANES = {
   helmet: [['Vigilance', ['Vigilance']], ['Attaques à distance', ['Arcs', 'Arbalètes', 'Frondes']]],
 };
 // Armure vide (retirée, rangée, donnée)
-export const emptyArmor = () => ({ name: '', rating: 0, banes: '', vs: {}, magic: null });
+// tid : marque d'une tenue (voir app.js, Tenues) ; effacée avec l'armure
+export const emptyArmor = () => ({ name: '', rating: 0, banes: '', vs: {}, magic: null, tid: undefined });
 // Bonus d'armure contre un type de dégâts (cotte de mailles +2 contre tranchant…)
 export const DMG_TYPES = [['tranchant', 'Tranchante'], ['perforant', 'Perforante'], ['contondant', 'Contondante']];
 export const vsText = (a) => DMG_TYPES.filter(([k]) => +a?.vs?.[k]).map(([k]) => `${+a.vs[k] > 0 ? '+' : ''}${+a.vs[k]} contre ${k}`).join(', ');
