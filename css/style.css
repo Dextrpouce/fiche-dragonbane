@@ -1150,3 +1150,6 @@ body.ps-open { overflow: hidden; }
 .wish-row.dragging { position: relative; z-index: 5; background: var(--parch); box-shadow: 0 6px 18px rgba(40, 25, 10, .25); border-radius: 10px; }
 .wish-row.dragging .wish-handle { cursor: grabbing; }
 @media (max-width: 520px) { .wish-send-x { display: none; } .wish-row { gap: 4px; } .wish-handle { width: 24px; } }
+.inv-group + .inv-group { margin-top: 12px; }
+.inv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 2px; font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--ink-soft); border-bottom: 1px solid var(--line); }
+.inv-head small { font-weight: 400; font-size: 13px; }

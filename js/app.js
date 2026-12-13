@@ -1371,10 +1371,19 @@ function viewSac(c) {
   const used = R.encUsed(c); const lim = R.encLimit(c);
   const coin = (k, label, cls) => `<div class="coin ${cls}"><span class="ck">${label}</span>
     <div class="step"><button data-act="money" data-k="${k}" data-d="-1">−</button>${bind(`money.${k}`, c.money[k], 'number')}<button data-act="money" data-k="${k}" data-d="1">+</button></div></div>`;
-  const items = c.items.map((it, i) => `<button class="list-item ${it.worn ? 'worn' : ''}" data-act="editItem" data-i="${i}">
+  const itemRow = (it, i) => `<button class="list-item ${it.worn ? 'worn' : ''}" data-act="editItem" data-i="${i}">
       <span class="badge soft" title="Encombrement">${it.worn ? '—' : (+it.weight || 0) * (+it.qty || 1)}</span>
       <span class="li-main"><div class="li-title">${it.base ? '<span class="base-pin" title="Équipement de base : reste dans le sac">📌</span> ' : ''}${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}</div>${it.notes || it.gear || magicOf(it) ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), magicSummary(magicOf(it)), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
-    </button>`).join('') || '<div class="empty">Sac vide.</div>';
+    </button>`;
+  // Équipement par groupes (dans chaque groupe, l'ordre d'arrivée) : base 📌, porté sur soi, armes et armures, le reste
+  const groups = [['base', '📌 Équipement de base'], ['worn', '👕 Porté sur soi'], ['gear', '⚔️ Armes et armures'], ['other', '🎒 Matériel']];
+  const groupOf = (it) => (it.base ? 'base' : it.worn ? 'worn' : it.gear || gearOf(it) ? 'gear' : 'other');
+  const byGroup = Object.fromEntries(groups.map(([k]) => [k, []]));
+  c.items.forEach((it, i) => byGroup[groupOf(it)].push([it, i]));
+  const items = groups.filter(([k]) => byGroup[k].length).map(([k, label]) => {
+    const enc = byGroup[k].reduce((n, [it]) => n + (it.worn ? 0 : (+it.weight || 0) * (+it.qty || 1)), 0);
+    return `<div class="inv-group"><h3 class="inv-head"><span>${label}</span><small>${k === 'worn' ? 'ne compte pas' : `encombrement ${+enc.toFixed(2)}`}</small></h3>${byGroup[k].map(([it, i]) => itemRow(it, i)).join('')}</div>`;
+  }).join('') || '<div class="empty">Sac vide.</div>';
   const weapons = c.weapons.map((w, i) => {
     const sk = c.skills.find((s) => s.id === w.skill);
     const bonus = w.bonus ? R.damageBonus(c.attrs[w.bonus]) : '';
@@ -3224,7 +3233,7 @@ function equipItem(c, i, g, edit) {
 // Une tenue désigne les vrais objets, jamais des copies : chacun porte une marque tid (dans l'arme, l'armure,
 // gear.data d'un objet du sac ou l'objet lui-même) qui le suit du sac aux transports du groupe et retour.
 // Changer de tenue : les pièces d'une autre tenue sont rangées (monture, chariot… ou sac), celles de la tenue sont reprises.
-// Les objets d'aucune tenue (communs) et l'équipement de base (📌) ne bougent pas.
+// Les objets d'aucune tenue (communs) ne bougent pas. Un objet 📌 mis dans une tenue suit la tenue (le 📌 ne vaut que pour la sortie de donjon).
 const OUTFIT_ICONS = ['⚔️', '🥷', '🏹', '🛡️', '🧭', '🎭', '🏰', '🌲'];
 const tidOf = (it) => (it.gear ? it.gear.data?.tid : it.tid);
 const tagTid = (x) => (x.tid ||= R.uid());
@@ -3276,7 +3285,7 @@ function outfitPlan(c, o) {
     } else if (worn && cur.tid && others.has(cur.tid)) out.push({ src: slot, name: cur.name, weight: slotWeight(slot) });
   }
   c.weapons.forEach((w) => { if (w.tid && others.has(w.tid)) out.push({ src: 'w', tid: w.tid, name: w.name || 'Arme', weight: 1 }); });
-  c.items.forEach((it) => { const t = tidOf(it); if (t && others.has(t) && !it.base) out.push({ src: 'bag', tid: t, name: it.name, qty: +it.qty || 1, weight: pieceWeight(it), enc: pieceEnc(it) }); });
+  c.items.forEach((it) => { const t = tidOf(it); if (t && others.has(t)) out.push({ src: 'bag', tid: t, name: it.name, qty: +it.qty || 1, weight: pieceWeight(it), enc: pieceEnc(it), worn: !!it.worn }); });
   const wear = []; // objets de la tenue déjà dans le sac, à porter sur soi
   for (const p of o.pieces.filter((x) => x.slot === 'w' || x.slot === 'i')) {
     const loc = findPiece(c, p.tid);
@@ -3338,8 +3347,7 @@ function editOutfit(c, o) {
   const weapons = c.weapons.map((w, i) => row(`p_w${i}`, w.name || 'Arme', w.damage, w.tid, !others(w.tid)));
   // Arme ou armure du sac : peut entrer dans la tenue à portée de main / portée (prise au changement de tenue)
   const items = c.items.map((it, i) => {
-    if (it.base) return '';
-    const label = `${it.name}${+it.qty > 1 ? ` ×${it.qty}` : ''}`; const g = +it.qty > 1 ? null : gearOf(it);
+    const label = `${it.base ? '📌 ' : ''}${it.name}${+it.qty > 1 ? ` ×${it.qty}` : ''}`; const g = +it.qty > 1 ? null : gearOf(it);
     if (!g) return row(`p_i${i}`, label, '', tidOf(it), false);
     const tid = tidOf(it); const cur = (o?.pieces || []).find((p) => p.tid && p.tid === tid)?.slot || '';
     const opts = [['', '— pas dans la tenue'], ['i', 'Dans le sac'], g.kind === 'w' ? ['w', '✋ À portée de main'] : [g.kind, g.kind === 'armor' ? '🛡️ Portée' : '🪖 Porté']];
@@ -3357,7 +3365,7 @@ function editOutfit(c, o) {
       <div class="full outfit-icons">${OUTFIT_ICONS.map((x, n) => `<label class="outfit-icon"><input type="radio" name="icon" value="${x}" ${(o?.icon || (c.outfits.length % 2 ? '🥷' : '⚔️')) === x ? 'checked' : ''}><span>${x}</span></label>`).join('')}</div>
       ${sec('Porté', worn)}${sec('Armes à portée de main', weapons)}${sec('Dans le sac (coche ce qui est propre à cette tenue)', items)}${sec('Rangé ailleurs', awayRows)}
     </div>
-    <p class="small muted">Ce qui n’est coché dans aucune tenue (corde, rations…) reste toujours avec toi, comme l’équipement de base 📌.</p>`,
+    <p class="small muted">Ce qui n’est coché dans aucune tenue (corde, rations…) reste toujours avec toi. Un objet 📌 coché ici suit la tenue : il part avec elle.</p>`,
     actions: [
       ...(isNew ? [] : [{ label: icon('trash'), cls: 'ghost', onClick: () => { c.outfits = c.outfits.filter((x) => x !== o); if (c.outfit === o.id) c.outfit = null; commit(); toast(`Tenue « ${o.name} » supprimée (l’équipement ne bouge pas)`); } }, 'spacer']),
       cancel,
@@ -3411,13 +3419,13 @@ function wearOutfit(c, o) {
   openDialog({
     title: `${o.icon} ${o.name}`,
     cls: 'outfit-dlg',
-    body: `${plan.out.length ? `<p class="small vs-title">Retirer</p><ul class="outfit-moves">${plan.out.map((x) => li(`${x.name}${x.qty > 1 ? ` ×${x.qty}` : ''}`, x.src === 'armor' || x.src === 'helmet' ? 'porté' : x.src === 'w' ? 'à portée de main' : 'sac')).join('')}</ul>
+    body: `${plan.out.length ? `<p class="small vs-title">Retirer</p><ul class="outfit-moves">${plan.out.map((x) => li(`${x.name}${x.qty > 1 ? ` ×${x.qty}` : ''}`, x.src === 'armor' || x.src === 'helmet' ? 'porté' : x.src === 'w' ? 'à portée de main' : x.worn ? 'porté sur soi' : 'sac')).join('')}</ul>
       <div class="fields">${F.select('dest', 'Ranger sur', outfitDefaultDest(c), dests, 'full')}</div>` : ''}
       ${plan.take.length ? `<p class="small vs-title">Prendre</p><ul class="outfit-moves">${plan.take.map((x) => li(x.p.name, `${pieceWhere(x.loc)} → ${x.p.slot === 'w' ? 'à portée de main' : x.p.slot === 'i' ? (!x.loc.it?.gear && wantWorn(x.p, x.loc.it || {}) ? 'porté sur soi' : 'sac') : 'porté'}${x.p.slot === 'armor' || x.p.slot === 'helmet' ? ` ${banes(gearOf(x.loc.it || {})?.data) ? `· ${banes(gearOf(x.loc.it || {})?.data)}` : ''}` : ''}`)).join('')}</ul>` : ''}
       ${plan.wear.length ? `<p class="small vs-title">Porter sur soi</p><ul class="outfit-moves">${plan.wear.map((x) => li(x.it.name, 'sac → porté sur soi')).join('')}</ul>` : ''}
       ${plan.missing.length ? `<p class="small bad">⚠️ Introuvable : ${esc(plan.missing.map((p) => p.name).join(', '))} (vendu, donné ou perdu ?). Le reste peut quand même changer.</p>` : ''}
       <div class="outfit-report">${report(plan.out.length ? outfitDefaultDest(c) : 'bag')}</div>
-      <p class="small muted">Rien ne change pour les objets communs et l’équipement de base 📌. Le temps pour se changer reste à l’appréciation du MJ.</p>`,
+      <p class="small muted">Rien ne change pour les objets qui ne sont dans aucune tenue. Le temps pour se changer reste à l’appréciation du MJ.</p>`,
     actions: ['spacer', cancel, { label: 'Changer de tenue', primary: true, onClick: (f) => {
       const dest = f.dest?.value || 'bag';
       if (outfitCheck(c, plan, dest).weapons > 3) { toast('3 armes au plus à portée de main'); return false; }
@@ -3459,7 +3467,7 @@ function applyOutfit(c, o, dest) {
     if (loc.at === 'k') {
       const it = loc.it;
       if (!gApply({ t: 'itemTake', k: loc.k.id, id: it.id, who: c.name })) { failed++; continue; }
-      c.items.push({ id: R.uid(), name: it.name, qty: +it.qty || 1, weight: +it.weight || 0, notes: it.notes || '', worn: p.slot === 'i' && !it.gear && wantWorn(p, it), ...(it.gear ? { gear: it.gear } : {}), ...(it.magic ? { magic: it.magic } : {}), ...(it.tid ? { tid: it.tid } : {}) });
+      c.items.push({ id: R.uid(), name: it.name, qty: +it.qty || 1, weight: +it.weight || 0, notes: it.notes || '', worn: p.slot === 'i' && !it.gear && wantWorn(p, it), ...(it.base ? { base: true } : {}), ...(it.gear ? { gear: it.gear } : {}), ...(it.magic ? { magic: it.magic } : {}), ...(it.tid ? { tid: it.tid } : {}) });
       i = c.items.length - 1;
     } else if (loc.at === 'bag') i = c.items.indexOf(loc.it);
     else continue;
