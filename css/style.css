@@ -427,6 +427,14 @@ dialog#dlg > .card.wide { max-width: none; }
 .skill-check { padding: 4px 0; font-size: 15px; }
 .skill-check small { color: var(--ink-soft); font-size: 12px; }
 .skill-check.sugg span { font-weight: 600; }
+/* Assistant, étape 5 : compétences dans l'ordre de la fiche (colonne par colonne), celles de la profession en doré avec une étoile */
+.wz-skills { grid-auto-flow: column; grid-template-rows: repeat(var(--r2), auto); }
+@media (min-width: 560px) { .wz-skills { grid-template-rows: repeat(var(--r3), auto); } }
+/* même marge pour toutes les cases : les cases à cocher restent alignées, seul le fond doré distingue la profession */
+.wz-skills .skill-check { margin: 1px 0; padding: 3px 8px; border-radius: 8px; }
+.wz-skills .skill-check.sugg { background: rgba(236, 197, 109, .28); box-shadow: inset 0 0 0 1px rgba(201, 149, 47, .55); }
+.prof-star { font-style: normal; color: var(--gold); }
+.prof-key { padding: 0 6px; border-radius: 6px; background: rgba(236, 197, 109, .28); box-shadow: inset 0 0 0 1px rgba(201, 149, 47, .55); white-space: nowrap; }
 .skill-count { margin: 10px 0 0; }
 .power { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .power .btn { flex-direction: column; gap: 0; }
@@ -436,6 +444,34 @@ dialog#dlg > .card.wide { max-width: none; }
 .adv b { font-family: var(--font-title); font-weight: 400; font-size: 18px; text-align: right; }
 .adv.up { background: rgba(61, 110, 58, .14); }
 .adv.up b { color: var(--green); }
+.adv.wait { opacity: .55; } /* jet d'amélioration pas encore lancé (dés 3D, un par un) */
+/* Effet « level up » d'une ligne réussie (levelUp dans app.js) */
+.adv { position: relative; }
+.adv.lvlup { animation: lvlFlash 1.2s ease-out; }
+@keyframes lvlFlash {
+  0% { background: rgba(255, 214, 110, 0); box-shadow: 0 0 0 0 rgba(255, 200, 80, 0); }
+  14% { background: rgba(255, 214, 110, .8); box-shadow: 0 0 18px 4px rgba(255, 196, 70, .85); }
+  100% { background: rgba(61, 110, 58, .14); box-shadow: 0 0 0 0 rgba(255, 200, 80, 0); }
+}
+.adv.lvlup::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, .9) 50%, transparent 65%) no-repeat; background-size: 220% 100%; animation: lvlShine .9s ease-out forwards; }
+@keyframes lvlShine { from { background-position: 160% 0; } to { background-position: -60% 0; opacity: 0; } }
+.adv.lvlup > b { transform-origin: right center; animation: lvlNum .7s cubic-bezier(.3, 1.8, .5, 1) .08s both; }
+@keyframes lvlNum { 0% { transform: scale(1); } 45% { transform: scale(1.6); color: #d8961a; text-shadow: 0 0 10px rgba(255, 196, 70, .95); } 100% { transform: scale(1); } }
+.lvl-pop { position: absolute; right: 6px; top: -6px; z-index: 2; padding: 2px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  font: 13px var(--font-title); letter-spacing: .06em; color: #fff8dc; background: linear-gradient(#f4c552, #c4850f); box-shadow: 0 0 12px rgba(255, 190, 60, .9); text-shadow: 0 1px 0 rgba(90, 50, 0, .6);
+  animation: lvlPop 1.7s ease-out forwards; }
+@keyframes lvlPop {
+  0% { opacity: 0; transform: translateY(10px) scale(.5); }
+  14% { opacity: 1; transform: translateY(-6px) scale(1.18); }
+  28% { transform: translateY(-10px) scale(1); }
+  78% { opacity: 1; transform: translateY(-20px); }
+  100% { opacity: 0; transform: translateY(-30px); }
+}
+.lvl-spark { position: absolute; left: var(--x); top: 50%; width: 6px; height: 6px; border-radius: 50%; pointer-events: none;
+  background: #ffe08a; box-shadow: 0 0 6px #ffc93c; animation: lvlSpark .85s ease-out both; }
+@keyframes lvlSpark { from { transform: translate(0, 0) scale(1.2); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .adv.lvlup, .adv.lvlup::after, .adv.lvlup > b { animation: none; } }
 /* Conseil d'amélioration */
 .advice-list { display: grid; gap: 4px; margin: 6px 0; }
 .advice { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; width: 100%; padding: 6px 8px; border-radius: 8px; background: none; border: 1px dashed rgba(201, 149, 47, .45); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -1160,6 +1196,8 @@ dialog.dice3d { position: fixed; inset: 0; width: 100vw; max-width: 100vw; heigh
 dialog.dice3d::backdrop { background: transparent; backdrop-filter: none; }
 dialog.dice3d.out { opacity: 0; }
 dialog.dice3d.fly { background: transparent; transition: opacity .35s, background-color .5s; }
+dialog.dice3d.launch { background: transparent; } /* au départ, le voile arrive pendant que les dés sortent de leurs cases */
+dialog.dice3d:not(.fly) { transition: opacity .35s, background-color .4s; }
 dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .die.d3 { animation: none; }
 .die.d3 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

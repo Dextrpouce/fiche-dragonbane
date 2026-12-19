@@ -2723,7 +2723,7 @@ function rollDice({ dice, nums, max, ms, finish, slots, keep }) {
     navigator.vibrate?.(35);
     finish();
     return (els = [...slots()].slice(0, dice.length));
-  }, C()?.dice3d)).then(() => {
+  }, C()?.dice3d, hidden.filter((e) => e.classList.contains('die')))).then(() => { // les dés 3D sortent des cases des dés dessinés
     const imgs = els.map((e) => e.querySelector(':scope > canvas'));
     if (imgs.length && imgs.every(Boolean)) keep?.(imgs);
   }).catch(() => { if (!landed) flat3(); });
@@ -2903,6 +2903,52 @@ function healRoll(title, rolls, msg = '') {
         finish: () => { wrap.innerHTML = boxes(false); f.querySelector('.heal-msg').hidden = false; }, slots: () => wrap.querySelectorAll('.dmg-dice .die') });
     },
   });
+}
+
+// Effet « level up » de jeu vidéo sur une ligne réussie : flash doré, reflet, niveau qui rebondit, étiquette qui monte, étincelles, arpège
+function levelUp(row, max) {
+  snd.levelUp(max);
+  navigator.vibrate?.([30, 40, 70]);
+  row.classList.remove('lvlup'); void row.offsetWidth; row.classList.add('lvlup');
+  if (reducedMotion()) return;
+  const pop = document.createElement('span');
+  pop.className = 'lvl-pop'; pop.textContent = max ? 'NIVEAU MAX !' : 'NIVEAU +1 !';
+  const sparks = Array.from({ length: 14 }, () => {
+    const e = document.createElement('i'); e.className = 'lvl-spark';
+    e.style.cssText = `--x:${10 + Math.random() * 80}%;--dx:${(Math.random() - 0.5) * 120}px;--dy:${-15 - Math.random() * 45}px;animation-delay:${Math.random() * 120}ms`;
+    return e;
+  });
+  row.append(pop, ...sparks);
+  setTimeout(() => { pop.remove(); sparks.forEach((e) => e.remove()); }, 1800);
+}
+// Sans dés 3D : les lignes réussies s'allument l'une après l'autre
+const levelUpAll = (f, results) => results.forEach((r, i) => { if (r.up) setTimeout(() => { const row = f.querySelectorAll('.adv')[i]; if (row?.isConnected) levelUp(row, r.s.value >= 18); }, 300 + i * 260); });
+
+// Jets d'amélioration en dés 3D : un dé après l'autre, chacun part de sa ligne et s'y pose ; le bilan s'affiche à la fin.
+// Fermer la fenêtre arrête la suite (les résultats sont déjà enregistrés).
+async function advanceInTurn(f, results, die, gain) {
+  const rows = [...f.querySelectorAll('.adv')];
+  const show = (r, row) => { // la ligne donne son résultat ; rend la case du dé
+    row.classList.remove('wait'); row.classList.toggle('up', r.up);
+    row.querySelector('.die').outerHTML = die(r);
+    row.querySelector(':scope > b').textContent = gain(r); // la colonne du niveau (le dé a aussi son <b>)
+    return row.querySelector('.die');
+  };
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i], row = rows[i];
+    if (!row.isConnected) return;
+    row.scrollIntoView({ block: 'nearest' });
+    const slot = row.querySelector('.die');
+    slot.style.visibility = 'hidden';
+    let shown = false;
+    try {
+      await D3.roll([{ sides: 20, value: r.roll }], () => { shown = true; return row.isConnected ? [show(r, row)] : []; }, C()?.dice3d, [slot]);
+    } catch { /* dés 3D impossibles : le résultat s'affiche simplement */ }
+    if (!shown && row.isConnected) show(r, row);
+    if (r.up && row.isConnected) { levelUp(row, r.s.value >= 18); await new Promise((ok) => setTimeout(ok, 750)); } // le temps de voir l'effet avant le dé suivant
+  }
+  const sum = f.querySelector('.adv-sum');
+  if (sum?.isConnected) { sum.hidden = false; sum.scrollIntoView({ block: 'nearest' }); }
 }
 
 function freeRoll(expr) {
@@ -3803,15 +3849,19 @@ function creationWizard() {
     },
     competences: () => {
       const prof = profSkills(); const n = st.trained.size; const inProf = [...st.trained].filter((id) => prof.includes(id)).length;
+      const profName = `${R.PROF[st.prof].name}${isMage() ? ` (${R.SCHOOLS[st.school].name})` : ''}`;
       const box = (s) => {
         const on = st.trained.has(s.id); const locked = isMage() && s.id === st.school;
         const a = finalAttr(s.attr);
-        return `<label class="check skill-check ${prof.includes(s.id) ? 'sugg' : ''}"><input type="checkbox" data-sk="${s.id}" ${on ? 'checked' : ''} ${locked || (!on && n >= need()) ? 'disabled' : ''}><span>${esc(s.name)} <small>${s.attr} · ${on ? R.startValue(s.kind, a, true) : R.startValue(s.kind, a, false)}</small></span></label>`;
+        return `<label class="check skill-check ${prof.includes(s.id) ? 'sugg' : ''}"${prof.includes(s.id) ? ' title="Compétence de ta profession"' : ''}><input type="checkbox" data-sk="${s.id}" ${on ? 'checked' : ''} ${locked || (!on && n >= need()) ? 'disabled' : ''}><span>${prof.includes(s.id) ? '<i class="prof-star" aria-label="profession">★</i> ' : ''}${esc(s.name)} <small>${s.attr} · ${on ? R.startValue(s.kind, a, true) : R.startValue(s.kind, a, false)}</small></span></label>`;
       };
-      return `<p class="small muted">Étape 5 : tes compétences. <b>${need()}</b> compétences entraînées (âge ${esc(ageOf().name.toLowerCase())}), dont au moins <b>6</b> de ta profession. Une compétence entraînée vaut le double de sa chance de base.</p>
+      return `<p class="small muted">Étape 5 : tes compétences. <b>${need()}</b> compétences entraînées (âge ${esc(ageOf().name.toLowerCase())}), dont au moins <b>6</b> de ta profession (<b>${esc(profName)}</b> : <span class="prof-key"><i class="prof-star">★</i> en doré</span>). Une compétence entraînée vaut le double de sa chance de base.</p>
         <p class="small wz-count ${n === need() && inProf >= 6 ? 'good' : ''}">Choisies : <b>${n}</b> / ${need()} · de la profession : <b>${inProf}</b> / 6 au moins</p>
-        <h3>Compétences de profession</h3><div class="checks">${prof.map((id) => box(R.SKILL[id])).join('')}</div>
-        <h3>Autres compétences</h3><div class="checks">${R.SKILLS.filter((s) => !prof.includes(s.id) && s.kind !== 'magie').map(box).join('')}</div>`;
+        ${['gen', 'arme', 'magie'].map((k) => {
+          // même ordre que la fiche : générales puis armes, par ordre alphabétique, lu colonne par colonne ; la magie : seulement celle de la profession
+          const list = R.SKILLS.filter((s) => s.kind === k && (k !== 'magie' || prof.includes(s.id))).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+          return list.length ? `<h3>${R.SKILL_KINDS[k]}</h3><div class="checks wz-skills" style="--r2:${Math.ceil(list.length / 2)};--r3:${Math.ceil(list.length / 3)}">${list.map(box).join('')}</div>` : '';
+        }).join('')}`;
     },
     equipement: () => {
       const sets = CD.GEAR_SETS[st.prof];
@@ -5272,12 +5322,19 @@ const A = {
     logEntry(c, `Amélioration : ${ups.length ? ups.map((r) => `${r.s.name} ${r.before}→${r.s.value}`).join(', ') : 'aucune compétence améliorée'}`, { type: 'advance', prev, use });
     commit();
     const reached = ups.filter((r) => r.s.value >= 18);
+    // Dés 3D : les jets partent un par un, chacun depuis sa ligne ; dès qu'un dé s'arrête, il se pose dans le tableau et la ligne donne son résultat
+    const three = !manualUps && D3.enabled();
+    const die = (r) => dieEl(20, r.roll, `small ${r.roll === 1 ? 'dragon' : r.roll === 20 ? 'demon' : ''}`);
+    const gain = (r) => (r.up ? `${r.before} → ${r.s.value}` : `${r.before}`);
     openDialog({
       title: 'Jets d’amélioration',
-      body: `<div class="adv-list">${results.map((r) => `<div class="adv ${r.up ? 'up' : ''}"><span>${esc(r.s.name)}</span>${r.roll === null ? '<span class="small muted">tes dés</span>' : dieEl(20, r.roll, `small ${r.roll === 1 ? 'dragon' : r.roll === 20 ? 'demon' : ''}`)}<b>${r.up ? `${r.before} → ${r.s.value}` : `${r.before}`}</b></div>`).join('')}</div>
-        <p class="small center">${ups.length} compétence${ups.length > 1 ? 's' : ''} améliorée${ups.length > 1 ? 's' : ''} sur ${results.length}.</p>
+      body: `<div class="adv-list">${results.map((r) => (three
+        ? `<div class="adv wait"><span>${esc(r.s.name)}</span>${dieEl(20, '?', 'small')}<b>${r.before}</b></div>`
+        : `<div class="adv ${r.up ? 'up' : ''}"><span>${esc(r.s.name)}</span>${r.roll === null ? '<span class="small muted">tes dés</span>' : die(r)}<b>${gain(r)}</b></div>`)).join('')}</div>
+        <div class="adv-sum" ${three ? 'hidden' : ''}><p class="small center">${ups.length} compétence${ups.length > 1 ? 's' : ''} améliorée${ups.length > 1 ? 's' : ''} sur ${results.length}.</p>
         ${reached.length ? `<p class="small center"><b>${reached.map((r) => esc(r.s.name)).join(', ')}</b> atteint 18 : tu gagnes immédiatement une nouvelle capacité héroïque !</p>` : ''}
-        ${opened.size ? `<p class="small center">Prérequis désormais remplis : ${[...opened].map(([h, sk]) => `<b>${esc(h)}</b> <small class="muted">(${esc(sk)})</small>`).join(', ')}.</p>` : ''}`,
+        ${opened.size ? `<p class="small center">Prérequis désormais remplis : ${[...opened].map(([h, sk]) => `<b>${esc(h)}</b> <small class="muted">(${esc(sk)})</small>`).join(', ')}.</p>` : ''}</div>`,
+      onOpen: three ? (f) => advanceInTurn(f, results, die, gain) : (f) => levelUpAll(f, results),
       actions: [
         ...(reached.length ? [{ label: 'Choisir la capacité', cls: 'gold', onClick: () => { ui.mode = 'prog'; render(); setTimeout(() => editAbility(-1)); } }] : []),
         { label: 'Terminer', primary: true, onClick: () => { ui.mode = 'normal'; render(); } },

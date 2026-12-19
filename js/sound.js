@@ -68,3 +68,24 @@ export function thump() {
   knock(130, 0.22, 0.7);
   knock(420, 0.08, 0.35, 0.01);
 }
+
+// « Level up » façon jeu vidéo (jet d'amélioration réussi) : arpège montant, note finale tenue ; max = la compétence atteint 18
+function tone(freq, when, len, vol, type) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + when;
+  const o = a.createOscillator(); o.type = type; o.frequency.value = freq;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(a.destination);
+  o.start(t); o.stop(t + len + 0.03);
+}
+export function levelUp(max = false) {
+  const notes = max ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((f, i) => {
+    const last = i === notes.length - 1, w = i * 0.075, len = last ? 0.5 : 0.13;
+    tone(f, w, len, 0.16, 'triangle');
+    tone(f * 2, w, len * 0.7, 0.025, 'square'); // un peu de grain 8 bits
+  });
+}

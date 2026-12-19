@@ -26,8 +26,11 @@ export const canRoll = (dice) => dice?.length > 0 && dice.length <= 6 && dice.ev
 // Les bibliothèques (~1 Mo) : chargées une fois, en arrière-plan, pour que le premier lancer parte tout de suite
 let loading = null;
 export function preload() { return enabled() ? load() : Promise.resolve(false); }
+// Le dragon (face 1) et le démon (face 20) du D20 : les icônes de l'appli (silhouettes blanches, teintées comme les chiffres)
+const ICONS = {};
+const icon = (name) => new Promise((ok) => { const i = new Image(); i.onload = () => { ICONS[name] = i; ok(); }; i.onerror = () => ok(); i.src = new URL(`../icons/${name}.png`, import.meta.url).href; });
 function load() {
-  loading ||= Promise.all([import('./vendor/three.module.min.js'), import('./vendor/cannon-es.js'), import('./vendor/RoomEnvironment.js')])
+  loading ||= Promise.all([import('./vendor/three.module.min.js'), import('./vendor/cannon-es.js'), import('./vendor/RoomEnvironment.js'), icon('dragon'), icon('demon')])
     .then(([t, c, r]) => { THREE = t; CANNON = c; RoomEnvironment = r.RoomEnvironment; return true; })
     .catch((e) => { loading = null; throw e; });
   return loading;
@@ -186,7 +189,7 @@ function dieShape(key) {
         const s = [(U[(apex + 1) % 4][0] + U[(apex + 3) % 4][0]) / 2, (U[(apex + 1) % 4][1] + U[(apex + 3) % 4][1]) / 2];
         at = [s[0] * 0.74 + U[apex][0] * 0.26, s[1] * 0.74 + U[apex][1] * 0.26];
       }
-      marks = [{ text: label(v), at, scale: 1, pips: sides === 6 ? v : 0, under: !tens && (v === 6 || v === 9) && n > 6 }];
+      marks = [{ text: label(v), at, scale: 1, pips: sides === 6 ? v : 0, under: !tens && (v === 6 || v === 9) && n > 6, icon: sides === 20 ? { 1: 'dragon', 20: 'demon' }[v] : null }];
     }
     draws.push({ U, C, marks });
   });
@@ -365,6 +368,17 @@ function faceCanvas(sides, st, d, fi, mode) {
   x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle';
   for (const m of marks) {
     const [lx, ly] = px(m.at);
+    if (m.icon && ICONS[m.icon]) { // D20 : dragon à la place du 1, démon à la place du 20
+      const sz = Math.round(inr * 1.75), t = document.createElement('canvas'); t.width = t.height = sz;
+      const tx = t.getContext('2d');
+      tx.drawImage(ICONS[m.icon], 0, 0, sz, sz);
+      tx.globalCompositeOperation = 'source-in'; tx.fillStyle = ink; tx.fillRect(0, 0, sz, sz);
+      x.save();
+      if (!glow && OUTLINE.has(st.mat)) { x.shadowColor = lum(hexRgb(st.ink)) > 0.5 ? 'rgba(20,10,5,.85)' : 'rgba(255,250,240,.85)'; x.shadowBlur = 5; }
+      x.drawImage(t, lx - sz / 2, ly - sz / 2);
+      x.restore();
+      continue;
+    }
     if (m.pips) {
       const g = inr * 0.52, r = inr * 0.17;
       const L = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
@@ -459,7 +473,8 @@ function layout() {
 
 // ---------- Physique ----------
 const HZ = 60, SUB = 2, G = 55;
-function simulate(types) {
+// starts (facultatif) : les points de départ [x, y, z] (au-dessus des cases des dés) ; les dés sont alors lancés de là
+function simulate(types, starts) {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
   world.allowSleep = true;
   const mDie = new CANNON.Material(), mFloor = new CANNON.Material(), mWall = new CANNON.Material();
@@ -478,16 +493,28 @@ function simulate(types) {
   wall([0, 0, bounds.zMax], Math.PI, mWall);
 
   const side = Math.random() < 0.5 ? -1 : 1, hits = [], frames = [];
+  // jet depuis les cases : vers le coin de la table le plus éloigné (au hasard entre les deux plus loin), pour que les dés aient de la place pour rouler
+  let throwAngle = 0;
+  if (starts) {
+    const mx = starts.reduce((t, a) => t + a[0], 0) / starts.length, mz = starts.reduce((t, a) => t + a[2], 0) / starts.length;
+    const far = [[-bounds.x, bounds.zMin], [bounds.x, bounds.zMin], [-bounds.x, bounds.zMax], [bounds.x, bounds.zMax]]
+      .map(([x, z]) => ({ x, z, d: Math.hypot(x - mx, z - mz) })).sort((a, b) => b.d - a.d)[Math.random() < 0.5 ? 0 : 1];
+    throwAngle = Math.atan2(far.z - mz, far.x - mx);
+  }
   const bodies = types.map((t, i) => {
     const b = new CANNON.Body({ mass: 1, material: mDie, shape: new CANNON.ConvexPolyhedron({ vertices: t.cverts, faces: t.cfaces.map((f) => [...f]) }),
       linearDamping: 0.1, angularDamping: { 12: 0.1, 20: 0.12 }[t.sides] || 0.05, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.3 });
     // départ : en coin pour 1 ou 2 dés ; à partir de 3, en rangées de 3 et en escalier dans l'air (aucun ne touche un autre)
     const many = types.length > 2, col = i % 3, row = Math.floor(i / 3), cols = Math.min(3, types.length);
-    if (many) b.position.set(-bounds.x + 2 + (col + 0.5) * (2 * bounds.x - 4) / cols, 3 + col * 2 + row + Math.random() * 0.5, bounds.zMax - 2 - row * 2.6 - Math.random() * 0.4);
+    if (starts) b.position.set(...starts[i]);
+    else if (many) b.position.set(-bounds.x + 2 + (col + 0.5) * (2 * bounds.x - 4) / cols, 3 + col * 2 + row + Math.random() * 0.5, bounds.zMax - 2 - row * 2.6 - Math.random() * 0.4);
     else b.position.set(side * Math.max(0, bounds.x - 1.8 - i * 2.4), 3 + Math.random() * 2 + i * 0.6, bounds.zMax - 2 - Math.random() * 0.5);
     b.quaternion.setFromEuler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3);
     const sp = many ? 0.6 : 1;
-    b.velocity.set(many ? (Math.random() - 0.5) * 6 : -side * (8 + Math.random() * 6), 2 + Math.random() * 3, -sp * (7 + Math.random() * 6));
+    if (starts) { // jetés depuis leur case : tous dans la même direction, un peu dispersés
+      const a = throwAngle + (Math.random() - 0.5) * 0.6, v = (many ? 12 : 14) + Math.random() * 5;
+      b.velocity.set(Math.cos(a) * v, 4 + Math.random() * 3, Math.sin(a) * v);
+    } else b.velocity.set(many ? (Math.random() - 0.5) * 6 : -side * (8 + Math.random() * 6), 2 + Math.random() * 3, -sp * (7 + Math.random() * 6));
     b.angularVelocity.set((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 70);
     let last = -10;
     b.addEventListener('collide', (e) => {
@@ -546,11 +573,11 @@ function trim(frames, hits, knocks) {
   return { frames: out, knocks: nk, hits: hits.map((h) => ({ ...h, f: map[Math.min(h.f, frames.length - 1)] })).filter((h, i, a) => !i || h.f !== a[i - 1].f) };
 }
 // On préfère un lancer sans dé cassé (calcul refait, invisible) ; au bout de ~250 ms, celui qui demande le moins de coups
-function throwDice(types) {
+function throwDice(types, starts) {
   const t0 = performance.now();
   let best = null, sim;
   for (let k = 0; k < 8; k++) {
-    sim = simulate(types);
+    sim = simulate(types, starts);
     if (sim.landed.every((l) => l.ok)) {
       if (!sim.knocks.length) return sim;
       if (!best || sim.knocks.length < best.knocks.length) best = sim;
@@ -708,6 +735,55 @@ function fly(meshes, types, values, els) {
   });
 }
 
+// ---------- Départ : les dés 3D sortent des cases des dés dessinés (l'aperçu du nombre de dés), puis sont jetés ----------
+// Points de départ dans l'air, à l'aplomb des cases (sur le rayon de la caméra : le dé semble grandir sur place) ; écartés pour ne pas se toucher
+const START_Y = 3.2;
+function startsFrom(rects) {
+  const cr = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+  const n = rects.length, cols = Math.min(3, n), rows = Math.ceil(n / 3);
+  const at = rects.map((r, i) => {
+    const row = Math.floor(i / 3), y = START_Y + row * 2.6;
+    ray.setFromCamera(new THREE.Vector2((r.left + r.width / 2 - cr.left) / cr.width * 2 - 1, -((r.top + r.height / 2 - cr.top) / cr.height) * 2 + 1), camera);
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), hit) ? [hit.x, y, hit.z] : null;
+  });
+  if (at.some((a) => !a)) return null;
+  const mx = at.reduce((t, a) => t + a[0], 0) / n, mz = at.reduce((t, a) => t + a[2], 0) / n, G = 2.7;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  return at.map((a, i) => [
+    clamp(mx + ((i % 3) - (Math.min(cols, n - Math.floor(i / 3) * 3) - 1) / 2) * G, -bounds.x + 1.6, bounds.x - 1.6),
+    a[1],
+    clamp(mz + (Math.floor(i / 3) - (rows - 1) / 2) * G, bounds.zMin + 1.6, bounds.zMax - 1.6),
+  ]);
+}
+// Le dé part de sa case (petit, posé droit) et rejoint en l'air sa place de départ, où la physique le reprend
+function launch(sim, meshes, offsets, types, rects) {
+  const cr = renderer.domElement.getBoundingClientRect(), Y = new THREE.Vector3(0, 1, 0);
+  // posé droit sur une face au hasard (pas toujours le 1, qui ferait croire à un Dragon), un peu plus petit que sa case : les dés ne se touchent pas
+  const from = types.map((t, i) => {
+    const f = Math.floor(Math.random() * t.read.length), pose = slotPose(t, uprightQ(t, new THREE.Quaternion().setFromUnitVectors(t.read[f], Y), t.vals[f]), rects[i], cr);
+    return { ...pose, s: pose.s * 0.85 };
+  });
+  const to = sim.frames[0].map((f, i) => ({ p: new THREE.Vector3(f[0], f[1], f[2]), q: new THREE.Quaternion(f[3], f[4], f[5], f[6]).multiply(offsets[i]) }));
+  const D = 380, GAP = 60, total = D + GAP * (meshes.length - 1);
+  return new Promise((done) => {
+    let t0 = 0;
+    const tick = (now) => {
+      t0 ||= now;
+      const t = now - t0;
+      meshes.forEach((m, i) => {
+        const e = ease(Math.min(1, Math.max(0, (t - i * GAP) / D))), a = from[i], b = to[i];
+        m.position.lerpVectors(a.p, b.p, e);
+        m.scale.setScalar(a.s + (1 - a.s) * e);
+        m.quaternion.slerpQuaternions(a.q, b.q, e);
+      });
+      floor.material.opacity = 0.45 * Math.min(1, t / total); // l'ombre arrive avec la table
+      draw();
+      if (t < total && layer.open) requestAnimationFrame(tick); else { floor.material.opacity = 0.45; done(); }
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 // ---------- Lancer ----------
 // dice : [{ sides: 4|6|8|10|12|20, value }] ; dizaines du d100 : { tens: true, value: 0–9 } ; d10 : 10 (ou 0) = face « 0 ».
 // slots (facultatif) : appelé à l'arrêt des dés ; affiche le résultat et rend les cases des dés (un élément par dé, dans l'ordre).
@@ -716,7 +792,8 @@ function fly(meshes, types, values, els) {
 let busy = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // look : l'apparence des dés (c.dice3d du personnage ; Classique sinon).
-export async function roll(dice, slots, look) {
+// from (facultatif) : les cases des dés dessinés avant le jet (un élément par dé) : les dés 3D en sortent au lieu d'arriver d'un coin.
+export async function roll(dice, slots, look, from) {
   if (busy || !canRoll(dice)) throw new Error('dice3d: lancer impossible');
   busy = true;
   try {
@@ -728,10 +805,13 @@ export async function roll(dice, slots, look) {
     layout();
     const types = dice.map((d) => dieType(d.tens ? 'tens' : d.sides, look));
     const values = dice.map((d, i) => (types[i].zero ? (+d.value || 0) % 10 : +d.value));
-    const sim = throwDice(types);
+    const rects = from?.length === dice.length ? [...from].map((e) => e.getBoundingClientRect()) : null;
+    const starts = rects && !rects.some((r) => r.width < 8 || r.bottom < 0 || r.top > innerHeight) ? startsFrom(rects) : null;
+    const sim = throwDice(types, starts);
     shown.forEach((m) => scene.remove(m));
     shown = types.map((t) => { const m = new THREE.Mesh(t.g, t.mats); m.castShadow = true; scene.add(m); return m; });
     const offsets = types.map((t, i) => offsetFor(t, values[i], sim.landed[i].face));
+    if (starts) { layer.classList.add('launch'); await launch(sim, shown, offsets, types, rects); layer.classList.remove('launch'); }
     await play(sim, shown, offsets);
     snd.land(dice.length);
     if (slots) {
