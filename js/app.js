@@ -3011,27 +3011,20 @@ function trophyNext() {
 }
 
 // Onglet Progrès : tous les trophées, gagnés (dorés, avec la date) ou à gagner (grisés, avec la progression)
-// Suspens : un trophée que personne (de la partie) n'a encore débloqué reste secret
-function knownTrophies(c) {
-  const ids = new Set(Object.keys(c?.trophy?.got || {}));
-  for (const x of rankRows()) for (const id of x.got || []) ids.add(id);
-  return ids;
-}
-const secretLine = (n) => (n ? `<p class="tr-secret">❓ <b>${n}</b> trophée${n > 1 ? 's' : ''} secret${n > 1 ? 's' : ''} : personne ne l’a encore débloqué.</p>` : '');
+// Suspens : les trophées pas encore obtenus restent cachés (seul leur nombre est donné)
+const secretLine = (n, txt = 'personne ne l’a encore débloqué') => (n ? `<p class="tr-secret">❓ <b>${n}</b> trophée${n > 1 ? 's' : ''} secret${n > 1 ? 's' : ''} : ${txt}.</p>` : '');
+// Progrès : seulement les trophées obtenus par ce personnage
 function trophyCard(c) {
   if (c.stub) return '';
   const s = TR.ensure(c); const got = c.trophy.got;
-  const known = knownTrophies(c);
-  const tile = (t) => {
-    const d = got[t.id]; const pr = !d && t.prog ? t.prog(s, c) : null;
-    return `<div class="trophy ${t.tier} ${d ? 'got' : ''}" title="${esc(t.desc)}"><span class="tr-ico">${t.icon}</span><span class="tr-txt"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small>
-      ${d ? `<small class="tr-date">${fmtDate(d)}</small>` : pr ? `<span class="tr-bar"><i style="width:${Math.round(pr[0] / pr[1] * 100)}%"></i></span><small class="tr-date">${pr[0]} / ${pr[1]}</small>` : ''}</span></div>`;
-  };
+  const tile = (t) => `<div class="trophy ${t.tier} got" title="${esc(t.desc)}"><span class="tr-ico">${t.icon}</span><span class="tr-txt"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small><small class="tr-date">${fmtDate(got[t.id])}</small></span></div>`;
+  const left = TR.TROPHIES.length - TR.count(c);
   return `<section class="card span-all trophies">
     <h2>Trophées <small class="muted">${TR.count(c)} / ${TR.TROPHIES.length} · ${TR.points(c)} pts</small></h2>
     <p class="small muted">🐉 ${+s.dragons || 0} Dragons · 👹 ${+s.demons || 0} Démons · 🎲 ${+s.rolls || 0} jets · 💥 meilleurs dégâts ${+s.maxDmg || 0}</p>
-    ${TR.GROUPS.map(([g, name]) => { const list = TR.TROPHIES.filter((t) => t.g === g && known.has(t.id)); return list.length ? `<h3>${name}</h3><div class="trophy-grid">${list.map(tile).join('')}</div>` : ''; }).join('')}
-    ${secretLine(TR.TROPHIES.filter((t) => !known.has(t.id)).length)}
+    ${TR.count(c) ? '' : '<p class="empty">Aucun trophée pour l’instant : lance les dés !</p>'}
+    ${TR.GROUPS.map(([g, name]) => { const list = TR.TROPHIES.filter((t) => t.g === g && got[t.id]); return list.length ? `<h3>${name}</h3><div class="trophy-grid">${list.map(tile).join('')}</div>` : ''; }).join('')}
+    ${secretLine(left, 'encore à débloquer')}
   </section>`;
 }
 
