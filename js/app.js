@@ -3054,7 +3054,8 @@ function rankRows() {
   const shared = !!group.shared?.id && !!cloud.user();
   const members = group.shared?.members || {};
   // Mes personnages : la version locale (à jour) ; les autres : ce qu'ils ont publié
-  const mine = store.list().filter((c) => !c.stub && (!shared || inActiveGroup(c))).map((c) => ({ ...TR.summary(c), cid: c.id, player: shared ? members[cloud.uid()] || '' : '', me: true }));
+  // Groupe partagé : seulement ses personnages, même avant que la connexion Firebase revienne (sinon ceux des autres groupes passent furtivement)
+  const mine = store.list().filter((c) => !c.stub && (!group.shared?.id || inActiveGroup(c))).map((c) => ({ ...TR.summary(c), cid: c.id, player: shared ? members[cloud.uid()] || '' : '', me: true }));
   const ids = new Set(mine.map((x) => x.cid));
   const others = shared ? statsList.filter((x) => x.uid !== cloud.uid() && members[x.uid] && !ids.has(x.cid)).map((x) => ({ ...x, player: members[x.uid] || x.player || '' })) : [];
   return [...mine, ...others];
