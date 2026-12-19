@@ -1410,3 +1410,24 @@ button.ses-title:hover, button.rot:hover, button.rank-row:hover { filter: bright
 .gd-table tbody th { text-align: left; }
 .gd-table tbody th small { display: block; color: var(--ink-soft); font-weight: 400; font-size: 12px; }
 .gd-table tr.me th { color: #8a5d10; }
+
+/* Comparer les trophées */
+.tc-toggle { margin-bottom: 8px; }
+.tc-wrap { max-height: none; }
+.tc-wrap.hide-none tr.none { display: none; }
+.tc-table th, .tc-table td { white-space: normal; }
+.tc-table thead th { position: sticky; top: 0; background: var(--paper, #f3e9d2); z-index: 1; vertical-align: bottom; min-width: 64px; }
+.tc-table thead th b { display: block; font-size: 13px; color: var(--ink); }
+.tc-table thead th small { display: block; font-weight: 400; }
+.tc-table tbody th { cursor: pointer; display: flex; gap: 8px; align-items: center; font-weight: 400; min-width: 150px; }
+.tc-ico { font-size: 18px; }
+.gd-table.tc-table tbody th .tc-name small { display: none; color: var(--ink-soft); font-size: 12px; line-height: 1.2; }
+.gd-table.tc-table tr.open .tc-name small { display: block; }
+.tc-table td { font-size: 18px; }
+.tc-table td i { color: var(--line); font-style: normal; }
+.tc-table .sel { background: rgba(200, 150, 30, .12); }
+.tc-table tr.tc-group th, .tc-table tr.tc-group td { font-family: var(--font-title); font-size: 13px; color: #8a5d10; background: rgba(120, 80, 30, .06); cursor: default; }
+.tc-table tbody th, .tc-table thead th:first-child { position: sticky; left: 0; background: #efe3c8; z-index: 2; }
+.tc-table tbody th { min-width: 130px; max-width: 46vw; }
+.tc-table thead th:first-child { z-index: 3; }
+.tc-table tr.tc-group th { background: #e8dabb; }

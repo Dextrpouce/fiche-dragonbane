@@ -3100,6 +3100,7 @@ function rankCard() {
       <span class="rk-pts"><b>${x.points}</b><small>pts</small></span>
       <span class="rk-stats"><span title="Trophées">🏆 ${x.count}</span><span title="Dragons">🐉 ${x.dragons}</span><span title="Démons">👹 ${x.demons}</span><span title="Meilleurs dégâts en un jet">💥 ${x.maxDmg}</span></span>
     </button>`).join('')}</div>
+    ${rows.length > 1 ? '<div class="add-row"><button class="btn ghost small" data-act="rankDetail">🏆 Comparer les trophées</button></div>' : ''}
     ${shared ? (statsErr ? `<p class="small bad">${esc(statsErr)}</p>` : '') : '<p class="small muted">Partage le groupe pour te comparer aux autres joueurs (onglet Groupe › partage).</p>'}
   </section>`;
 }
@@ -5442,12 +5443,32 @@ const A = {
       <h3>Séances gagnées</h3><div class="gd-list">${ranked.map(([cid, n], i) => detRow(byId[cid], i, `${n} séance${n > 1 ? 's' : ''}${cid === holder ? ' · détenteur' : ''}`)).join('')}</div>
       <h3>Séance par séance</h3><div class="gd-hist">${history.slice().reverse().map((h, i, l) => `<div class="gd-h"><span class="gd-day">${fmtDate(new Date(`${h.day}T12:00`).getTime())}</span><span>${h.winners.map(nm).join(', ')}</span>${!l[i + 1] || l[i + 1].holder !== h.holder ? `<span class="gd-pass">${ic} → ${nm(h.holder)}</span>` : ''}</div>`).join('')}</div>`, actions: [closeBtn] });
   },
+  // Comparer les trophées : une ligne par trophée, une colonne par personnage (celui touché est mis en avant)
   rankDetail(el) {
-    const x = rankRows().find((r) => r.cid === el.dataset.cid); if (!x) return;
-    const got = new Set(x.got || []);
-    openDialog({ title: `🏆 ${x.name}`, cls: 'wide gdetail', body: `<p class="small">${x.player ? `Joué par <b>${esc(x.player)}</b> · ` : ''}<b>${x.points}</b> pts · ${x.count} / ${TR.TROPHIES.length} trophées</p>
-      <p class="small muted">🐉 ${x.dragons} Dragons · 👹 ${x.demons} Démons · 🎲 ${x.rolls} jets · 💥 meilleurs dégâts ${x.maxDmg} · 📈 ${x.ups} améliorations</p>
-      ${TR.GROUPS.map(([g, gname]) => `<h3>${gname}</h3><div class="trophy-grid">${TR.TROPHIES.filter((t) => t.g === g).map((t) => `<div class="trophy ${t.tier} ${got.has(t.id) ? 'got' : ''}" title="${esc(t.desc)}"><span class="tr-ico">${t.icon}</span><span class="tr-txt"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span></div>`).join('')}</div>`).join('')}`, actions: [closeBtn] });
+    const rows = rankRows().sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'fr'));
+    if (!rows.length) return;
+    const sel = el?.dataset?.cid || '';
+    const got = rows.map((x) => new Set(x.got || []));
+    const MED = { bronze: '🥉', argent: '🥈', or: '🥇' };
+    const short = (n) => (n.length > 10 ? `${n.split(/[\s-]/)[0].slice(0, 9)}…` : n);
+    const head = `<tr><th></th>${rows.map((x) => `<th class="${x.cid === sel ? 'sel' : ''}" title="${esc(x.name)}${x.player ? ` (${esc(x.player)})` : ''}"><b>${esc(short(x.name))}</b><small>${x.points} pts · ${x.count}</small></th>`).join('')}</tr>`;
+    const body = TR.GROUPS.map(([g, gname]) => {
+      const list = TR.TROPHIES.filter((t) => t.g === g);
+      const lines = list.map((t) => {
+        const n = got.filter((gs) => gs.has(t.id)).length;
+        return `<tr class="${n ? '' : 'none'}"><th title="${esc(t.desc)}"><span class="tc-ico">${t.icon}</span><span class="tc-name">${esc(t.name)}<small>${esc(t.desc)}</small></span></th>${got.map((gs, i) => `<td class="${rows[i].cid === sel ? 'sel' : ''}">${gs.has(t.id) ? MED[t.tier] : '<i>·</i>'}</td>`).join('')}</tr>`;
+      }).join('');
+      const counts = got.map((gs, i) => `<td class="${rows[i].cid === sel ? 'sel' : ''}">${list.filter((t) => gs.has(t.id)).length}/${list.length}</td>`).join('');
+      return `<tr class="tc-group ${got.some((gs) => list.some((t) => gs.has(t.id))) ? '' : 'none'}"><th>${esc(gname)}</th>${counts}</tr>${lines}`;
+    }).join('');
+    openDialog({ title: '🏆 Comparer les trophées', cls: 'wide gdetail', body: `<label class="check tc-toggle"><input type="checkbox" name="all"><span>Afficher aussi les trophées que personne n’a</span></label>
+      <div class="gd-table-wrap tc-wrap hide-none"><table class="gd-table tc-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+      <p class="small muted">🥉 bronze (${TR.TIERS.bronze.pts} pts) · 🥈 argent (${TR.TIERS.argent.pts}) · 🥇 or (${TR.TIERS.or.pts}). Touche un trophée pour sa description.</p>`,
+      actions: [closeBtn],
+      onOpen: (f) => {
+        f.all.onchange = () => f.querySelector('.tc-wrap').classList.toggle('hide-none', !f.all.checked);
+        f.querySelectorAll('.tc-table tbody th').forEach((th) => { th.onclick = () => th.parentElement.classList.toggle('open'); });
+      } });
   },
   gShareGo() { document.getElementById('g-share')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
   gAddPerso() { groupPersoDialog(null); },
