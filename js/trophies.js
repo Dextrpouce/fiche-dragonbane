@@ -207,14 +207,16 @@ export const SESSION_TITLES = [
   ['🧪', 'Le plus assoiffé', (x) => +x.dPotions || 0, (x) => `${x.dPotions} potion${x.dPotions > 1 ? 's' : ''} bue${x.dPotions > 1 ? 's' : ''}`],
   ['🎓', 'Le plus studieux', (x) => +x.dUps || 0, (x) => `${x.dUps} amélioration${x.dUps > 1 ? 's' : ''}`],
   ['🤕', 'Le plus blessé', (x) => +x.dHurt || 0, (x) => `${x.dHurt} PV perdu${x.dHurt > 1 ? 's' : ''}`],
-  ['🛌', 'Le plus à terre', (x) => (x.dDown ? x.dDown + (+x.dHurt || 0) * 0.001 : 0), (x) => `${x.dDown} fois à 0 PV`],
+  ['🛌', 'Le plus à terre', (x) => +x.dDown || 0, (x) => `${x.dDown} fois à 0 PV`],
   // Cases de fin de séance (oui ou non) : seulement pour les trophées tournants, pas dans « Séance du jour »
   ['🕯️', 'Le plus présent', (x) => +x.dPresent || 0, () => 'présent', true],
   ['🍷', 'Le plus faible', (x) => +x.dWeak || 0, () => 'a cédé à sa faiblesse', true],
 ];
 
 // Trophées tournants : un par titre de séance. Il revient au personnage qui a gagné ce titre le plus de séances ;
-// il change de mains dès qu'un autre le dépasse (à égalité, le détenteur le garde). Chaque appli fait le même calcul
+// il change de mains dès qu'un autre le dépasse (à égalité, le détenteur le garde). Tant que personne n'a été
+// seul en tête, le trophée va, parmi les premiers à égalité, au meilleur score cumulé du titre (recalculé à chaque séance ;
+// à égalité parfaite, le détenteur du moment le garde, sinon l'ordre du groupe). Chaque appli fait le même calcul
 // à partir de l'historique des séances que chaque personnage publie (summary().days).
 export const ROTATING = [
   ['🍀', 'Trèfle d’or'], ['🐈‍⬛', 'Chat noir'], ['🪓', 'Hache du gros bill'], ['🩸', 'Tablier du boucher'], ['👑', 'Couronne du critique'],
@@ -226,14 +228,20 @@ export const ROTATING = [
 export function rotating(rows) {
   const days = [...new Set(rows.flatMap((x) => Object.keys(x.days || {})))].sort();
   return SESSION_TITLES.map(([, , val], ti) => {
-    const wins = {}; let holder = null; const history = []; // history : [{ day, winners: [cid], holder }]
+    const wins = {}; const cum = {}; let holder = null; let settled = false; const history = []; // history : [{ day, winners: [cid], holder }]
     for (const d of days) {
       const scored = rows.map((x) => ({ cid: x.cid, v: x.days?.[d] ? val(x.days[d]) : 0 })).filter((o) => o.v > 0);
       if (!scored.length) continue;
       const top = Math.max(...scored.map((o) => o.v));
       const winners = scored.filter((o) => o.v === top).map((o) => o.cid);
+      scored.forEach((o) => { cum[o.cid] = (cum[o.cid] || 0) + o.v; });
       winners.forEach((cid) => { wins[cid] = (wins[cid] || 0) + 1; }); // ex æquo : chacun gagne
-      for (const [cid, n] of Object.entries(wins)) if (!holder || (cid !== holder && n > (wins[holder] || 0))) holder = cid;
+      if (!settled) {
+        const maxW = Math.max(...Object.values(wins)); const leaders = rows.map((x) => x.cid).filter((cid) => wins[cid] === maxW);
+        const bestCum = Math.max(...leaders.map((cid) => cum[cid] || 0)); const tied = leaders.filter((cid) => (cum[cid] || 0) === bestCum);
+        holder = tied.includes(holder) ? holder : tied[0];
+        settled = leaders.length === 1;
+      } else for (const [cid, n] of Object.entries(wins)) if (cid !== holder && n > (wins[holder] || 0)) holder = cid;
       history.push({ day: d, winners, holder });
     }
     return { ti, holder, wins, history };

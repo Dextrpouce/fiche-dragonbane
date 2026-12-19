@@ -3244,19 +3244,22 @@ function raceCard() {
   const lines = TR.rotating(rows).map(({ ti, holder, wins, history }) => {
     const [, lbl, val, txt, rotOnly] = TR.SESSION_TITLES[ti]; const [, name] = TR.ROTATING[ti];
     const h = holder && byId[holder] ? byId[holder] : null;
-    const best = rotOnly ? null : todayRows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
+    // Gagnants du jour : tous les ex æquo
+    const scored = rotOnly ? [] : todayRows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0);
+    const top = Math.max(0, ...scored.map((o) => o.v));
+    const bests = scored.filter((o) => o.v === top).sort((a, b) => (b.x.cid === holder) - (a.x.cid === holder));
+    const best = bests[0];
     if (!h && !best) return '';
     // Pastille : ce que la séance d'aujourd'hui change pour ce trophée
-    let chip = '';
     const last = history[history.length - 1];
-    if (best && h && last?.day === day) {
-      const prev = history[history.length - 2]?.holder;
-      const w = best.x.cid;
-      if (w === holder) chip = prev !== holder ? `<span class="race-chip take">le prend</span>` : `<span class="race-chip keep">le garde</span>`;
-      else if ((wins[w] || 0) === (wins[holder] || 0)) chip = `<span class="race-chip tie">égalise</span>`;
-    }
+    const prev = history[history.length - 2]?.holder;
+    const chipOf = (w) => {
+      if (!h || last?.day !== day) return '';
+      if (w === holder) return prev !== holder ? `<span class="race-chip take">le prend</span>` : `<span class="race-chip keep">le garde</span>`;
+      return (wins[w] || 0) === (wins[holder] || 0) ? `<span class="race-chip tie">égalise</span>` : '';
+    };
     const n = h ? wins[holder] : 0;
-    const today = best ? who(best.x, `${esc(txt(best.x))}${chip ? ` ${chip}` : ''}`) : '<span class="race-none">—</span>';
+    const today = best ? bests.map((o) => { const chip = chipOf(o.x.cid); return who(o.x, `${esc(txt(o.x))}${bests.length > 1 ? ' · ex æquo' : ''}${chip ? ` ${chip}` : ''}`); }).join('') : '<span class="race-none">—</span>';
     return `<div class="race-row ${h?.me ? 'me' : ''}">
       <button class="race-main" data-act="rotDetail" data-t="${ti}" title="Voir le détail du trophée">
         <span class="race-tr"><span class="race-ico">${TR.ROTATING[ti][0]}</span><span class="race-txt"><b>${esc(name)}</b><small>${esc(lbl.toLowerCase())}</small></span></span>
