@@ -1112,6 +1112,7 @@ button.wz-attr:disabled { opacity: .6; cursor: default; }
 .pill.online { background: #dcebe8; color: #1f5558; }
 .pill.paper { border: 1px dashed #8a6a3a; color: #6b4f24; }
 .pill.lent { background: #f1e3c4; color: #6b4f24; }
+.party-lend { align-self: flex-start; margin-top: 4px; white-space: nowrap; }
 .party-add { justify-content: flex-start; margin-top: 10px; }
 .btn.dashed { border-style: dashed; border-color: #a68858; color: #6b4f24; background: transparent; }
 .ico-gold { display: inline-flex; color: var(--gold); }

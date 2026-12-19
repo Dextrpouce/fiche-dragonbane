@@ -967,7 +967,7 @@ function partyList() {
   const kinProf = (x) => [x.kin, x.prof].filter(Boolean).join(' · ') || x.role || '';
   const rows = [
     ...online.map((x) => { const del = canDropRoster(x); return `<${del ? `button data-act="gRosterDel" data-id="${esc(x.cid)}" aria-label="${canLendRoster(x) ? `${esc(x.name)} : prêter ou retirer de la liste` : `Retirer ${esc(x.name)} de la liste`}"` : 'div'} class="party-pc online">${face(x.thumb, x.name)}<span class="party-main"><b>${esc(x.name)}</b>${kinProf(x) ? `<small>${esc(kinProf(x))}</small>` : ''}
-      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${(g.persos || []).some((p) => p.id === x.cid) ? '<span class="pill lent">🎭 Prêté</span>' : ''}${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span></span></${del ? 'button' : 'div'}>`; }),
+      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${(g.persos || []).some((p) => p.id === x.cid) ? '<span class="pill lent">🎭 Prêté</span>' : ''}${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span>${canLendRoster(x) ? `<span class="btn small ghost party-lend" data-act="gLendNow" data-id="${esc(x.cid)}" aria-hidden="true">${(g.persos || []).some((p) => p.id === x.cid) ? 'Ne plus prêter' : '🎭 Prêter'}</span>` : ''}</span></${del ? 'button' : 'div'}>`; }),
     ...paper.map((k) => `<button class="party-pc paper" data-act="gEditCarrier" data-k="${k.id}" aria-label="Modifier ${esc(k.name)}">${face(k.image, k.name)}<span class="party-main"><b>${esc(k.name)}</b>${kinProf(k) ? `<small>${esc(kinProf(k))}</small>` : ''}
       <span class="party-tag"><span class="pill paper">Sans fiche</span>${k.player ? `<small>joué par ${esc(k.player)}</small>` : ''}</span></span></button>`),
   ];
@@ -5785,6 +5785,17 @@ const A = {
   },
   gShareGo() { document.getElementById('g-share')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
   gAddPerso() { groupPersoDialog(null); },
+  // Bouton « Prêter » / « Ne plus prêter » sur la ligne d'un personnage (administrateur)
+  gLendNow(el) {
+    const cid = el.dataset.id; const x = G().roster?.[cid]; if (!x || !canLendRoster(x)) return;
+    if ((G().persos || []).some((p) => p.id === cid)) {
+      confirmDialog('Ne plus prêter', `Arrêter le prêt de <b>${esc(x.name)}</b> ? Ce qui a été joué reste sur sa copie : ${esc(x.player || 'son joueur')} le récupérera en ouvrant l’appli.`, 'Arrêter le prêt', () => {
+        group.apply({ t: 'p:unlend', id: cid }, adminAuthor()); toast('Prêt arrêté'); render();
+      });
+      return;
+    }
+    confirmDialog('Prêter au groupe', `Prêter <b>${esc(x.name)}</b> (joueur : ${esc(x.player || '?')}) ? Les autres membres pourront le jouer à sa place, en mode Jeu seulement. Ses notes secrètes et son journal perso ne sont pas prêtés ; il récupérera ce qui s’est passé à son retour.`, '🎭 Prêter', () => { adminLend(cid); });
+  },
   gRosterDel(el) {
     const cid = el.dataset.id; const x = G().roster?.[cid]; if (!x) return;
     // Administrateur, personnage d'un autre joueur : prêter (ou ne plus prêter) ou retirer de la liste
