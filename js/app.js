@@ -2,6 +2,7 @@ import * as R from './rules.js';
 import { store } from './store.js';
 import * as cloud from './cloud.js';
 import * as snd from './sound.js';
+import * as D3 from './dice3d.js';
 import * as SK from './sketch.js';
 import * as media from './media.js';
 import { applyJournalOp } from './journal-ops.js';
@@ -2674,11 +2675,11 @@ const dieSvg = (f, cls = '') => {
 };
 // Un dé : sa forme et sa valeur (data-max sert à l'animation : nombres de 1 à f)
 const dieEl = (f, v, cls = '', style = '') => `<span class="die d${f} ${cls}" ${style ? `style="${style}"` : ''}>${dieSvg(f)}<b data-max="${f}">${v}</b></span>`;
-// Bloc de dégâts : chaque dé tiré, la partie fixe, puis le total
+// Bloc de dégâts : chaque dé tiré, la partie fixe, puis le total (le détail écrit seulement s'il n'y a aucun dé à montrer)
 function dmgBox(res, rolling, label = '', big = false) {
   return `<div class="dmg ${big ? 'big' : ''} ${rolling ? 'rolling' : ''}">${label ? `<span>${label}</span>` : ''}
     <div class="dice dmg-dice">${(res.dice || []).map((d) => dieEl(d.f, rolling ? '?' : d.v, `small ${d.neg ? 'neg' : ''}`)).join('')}${res.flat ? `<span class="dmg-flat">${res.flat > 0 ? '+' : '−'}${Math.abs(res.flat)}</span>` : ''}</div>
-    <b class="dmg-total" data-max="${Math.max(res.max || 0, res.total, 2)}">${rolling ? '?' : res.total}</b><small>${rolling ? 'Les dés roulent…' : esc(res.detail)}</small></div>`;
+    <b class="dmg-total" data-max="${Math.max(res.max || 0, res.total, 2)}">${rolling ? '?' : res.total}</b>${rolling ? '<small>Les dés roulent…</small>' : res.dice?.length || !res.detail ? '' : `<small>${esc(res.detail)}</small>`}</div>`;
 }
 
 // ----- Suspense : les dés roulent un instant avant d'afficher le résultat (déjà tiré) -----
@@ -2701,6 +2702,29 @@ function spin(els, max, ms, done) {
   tick();
 }
 const DICE_MS = 1100;
+// Lance les dés : en 3D s'ils sont activés (ils roulent sur l'écran puis volent jusqu'à leurs cases, où ils restent en image),
+// sinon les nombres défilent (spin). dice : [{ sides, value }] ; nums() : les nombres qui défilent en 2D ;
+// finish() : affiche le résultat (déjà tiré) ; slots() : les .die du résultat, dans l'ordre des dés.
+// Deux lancers à la suite (jet de mort puis soin) : le second attend la fin du premier.
+let d3Last = Promise.resolve();
+function rollDice({ dice, nums, max, ms, finish, slots }) {
+  const flat = () => spin(nums(), max, ms, finish);
+  if (!dice?.length || !D3.enabled() || !D3.canRoll(dice)) { flat(); return; }
+  const first = nums()[0];
+  // pendant le lancer 3D, les dés dessinés (et le total « ? ») sont cachés : leur place reste réservée
+  const hidden = [...nums()].map((e) => e.closest('.die') || e);
+  hidden.forEach((e) => { e.style.visibility = 'hidden'; });
+  const flat3 = () => { hidden.forEach((e) => { e.style.visibility = ''; }); flat(); };
+  let landed = false;
+  d3Last = d3Last.then(() => D3.roll(dice, () => {
+    landed = true;
+    if (first && !first.isConnected) return [];
+    navigator.vibrate?.(35);
+    finish();
+    return [...slots()].slice(0, dice.length);
+  }, C()?.dice3d)).catch(() => { if (!landed) flat3(); });
+}
+const d3Of = (res) => (res?.dice || []).map((d) => ({ sides: d.f, value: d.v }));
 // « Je lance mes propres dés » : partout, on indique le résultat au lieu de laisser l'appli tirer
 const realDice = () => localStorage.getItem('dragonbane.realDice') === '1';
 const setRealDice = (on) => localStorage.setItem('dragonbane.realDice', on ? '1' : '0');
@@ -2774,8 +2798,11 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
       </div>
       ${weapon && r?.success ? `<div class="dmg-opts">${dmgOpts.map((o, i) => `<button class="btn gold ${i ? 'small' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
     </div>`;
-    if (st.rolling) spin(dlg.querySelectorAll('.dice.rolling .die b'), 20, DICE_MS, () => { st.rolling = false; if (st.then) { const go = st.then; st.then = null; go(); } draw(); });
-    if (st.dmgRolling) spin(dlg.querySelectorAll('.dmg.rolling [data-max]'), 6, DMG_MS, () => { st.dmgRolling = false; draw(); });
+    if (st.rolling) rollDice({ dice: st.res.dice.map((v) => ({ sides: 20, value: v })), nums: () => dlg.querySelectorAll('.dice.rolling .die b'), max: 20, ms: DICE_MS,
+      finish: () => { st.rolling = false; if (st.then) { const go = st.then; st.then = null; go(); } draw(); },
+      slots: () => dlg.querySelectorAll('.roll-zone > .dice .die') });
+    else if (st.dmgRolling) rollDice({ dice: d3Of(st.dmg), nums: () => dlg.querySelectorAll('.dmg.rolling [data-max]'), max: 6, ms: DMG_MS,
+      finish: () => { st.dmgRolling = false; draw(); }, slots: () => dlg.querySelectorAll('.dmg .dmg-dice .die') });
   };
   const roll = () => {
     st.res = R.rollD20(target, st.boons, st.banes);
@@ -2859,7 +2886,8 @@ function healRoll(title, rolls, msg = '') {
     actions: [closeBtn],
     onOpen: (f) => {
       const wrap = f.querySelector('.dmg-wrap');
-      spin(wrap.querySelectorAll('[data-max]'), 6, DMG_MS, () => { wrap.innerHTML = boxes(false); f.querySelector('.heal-msg').hidden = false; });
+      rollDice({ dice: rolls.flatMap((r) => d3Of(r.res)), nums: () => wrap.querySelectorAll('[data-max]'), max: 6, ms: DMG_MS,
+        finish: () => { wrap.innerHTML = boxes(false); f.querySelector('.heal-msg').hidden = false; }, slots: () => wrap.querySelectorAll('.dmg-dice .die') });
     },
   });
 }
@@ -2872,15 +2900,75 @@ function freeRoll(expr) {
       onOpen: (f) => {
         const wrap = f.querySelector('.dmg-wrap'); const relaunch = f.querySelector('.dlg-actions [type=submit]');
         if (relaunch) relaunch.disabled = true;
-        spin(wrap.querySelectorAll('[data-max]'), 6, DMG_MS, () => {
-          wrap.innerHTML = dmgBox(r, false, '', true);
-          if (relaunch) relaunch.disabled = false;
-        });
+        rollDice({ dice: d3Of(r), nums: () => wrap.querySelectorAll('[data-max]'), max: 6, ms: DMG_MS, slots: () => wrap.querySelectorAll('.dmg-dice .die'),
+          finish: () => {
+            wrap.innerHTML = dmgBox(r, false, '', true);
+            if (relaunch) relaunch.disabled = false;
+          } });
       } });
   };
   if (expr) return go(expr);
   openDialog({ title: 'Lancer des dés', body: `<div class="fields">${F.text('e', 'Expression', '2D6', 'full', 'autofocus placeholder="ex. 2D6+D4"')}</div>`,
     actions: [cancel, { label: 'Lancer', primary: true, onClick: (f) => { setTimeout(() => go(f.e.value || 'D20')); } }] });
+}
+
+// ----- Mes dés : l'apparence des dés 3D du personnage (jeu prêt à l'emploi, matière, couleurs), gardée dans c.dice3d -----
+function diceLookDialog(c) {
+  if (!c) return;
+  const look = { ...(c.dice3d || D3.defaultLook()) };
+  delete look.name;
+  const swatch = (x) => (x.body ? `linear-gradient(135deg, ${x.body} 58%, ${x.ink} 58%)` : 'conic-gradient(#7d1616 0 25%, #1f1b19 0 50%, #2f5d7c 0 75%, #2f6b46 0)');
+  let pv = null;
+  openDialog({
+    title: 'Mes dés',
+    body: `<p class="small muted" style="margin-top:0">Les dés 3D de ${esc(c.name)}, sur tous ses appareils.</p>
+      <canvas class="d3-preview" aria-label="Aperçu des dés"></canvas>
+      <div class="d3-sets">${D3.SETS.map((x) => `<button type="button" class="d3-set" data-set="${x.set}"><i style="background:${swatch(x)}"></i>${esc(x.name)}</button>`).join('')}</div>
+      <div class="d3-opts">
+        <div class="field"><label>Matière</label><select name="mat">${Object.entries(D3.MATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+        <label class="d3-color">Dé <input type="color" name="body"></label>
+        <label class="d3-color">Chiffres <input type="color" name="ink"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="glow"><span>Chiffres lumineux</span></label>`,
+    actions: [cancel, 'spacer',
+      { label: 'Essayer', cls: 'ghost', onClick: () => {
+        if (!D3.enabled()) { toast(D3.setting() ? 'Dés 3D impossibles ici (animations réduites par le système)' : 'Active d’abord les dés 3D dans le menu'); return false; }
+        D3.roll([{ sides: 20, value: R.d(20) }, { sides: 6, value: R.d(6) }, { sides: 8, value: R.d(8) }], null, { ...look }).catch(() => toast('Les dés 3D ne se chargent pas'));
+        return false;
+      } },
+      { label: 'Enregistrer', primary: true, onClick: () => {
+        c.dice3d = { ...look };
+        commit(false);
+        toast('Dés enregistrés');
+      } }],
+    onOpen: (f) => {
+      const fill = () => {
+        f.querySelectorAll('.d3-set').forEach((b) => b.classList.toggle('on', b.dataset.set === look.set));
+        f.mat.value = look.mat;
+        f.body.value = look.body || '#1f1b19';
+        f.ink.value = look.ink || '#ebc675';
+        f.glow.checked = !!look.glow;
+      };
+      const changed = () => { pv?.set({ ...look }); fill(); };
+      const custom = () => { look.set = 'custom'; };
+      f.querySelectorAll('.d3-set').forEach((b) => b.addEventListener('click', () => {
+        const x = D3.SETS.find((y) => y.set === b.dataset.set);
+        Object.keys(look).forEach((k) => delete look[k]);
+        Object.assign(look, x); delete look.name;
+        changed();
+      }));
+      f.mat.onchange = () => { look.mat = f.mat.value; custom(); changed(); };
+      f.body.oninput = () => { look.body = f.body.value; look.ink ||= f.ink.value; custom(); changed(); };
+      f.ink.oninput = () => { look.ink = f.ink.value; custom(); changed(); };
+      f.glow.onchange = () => { look.glow = f.glow.checked; custom(); changed(); };
+      fill();
+      D3.preview(f.querySelector('.d3-preview'), { ...look }).then((x) => {
+        pv = x;
+        if (!dlg.open || !f.isConnected) pv.stop();
+        else dlg.addEventListener('close', () => pv.stop(), { once: true });
+      }).catch(() => { f.querySelector('.d3-preview').hidden = true; });
+    },
+  });
 }
 
 // ================= Liste de courses et demandes d'achat =================
@@ -4517,6 +4605,8 @@ const A = {
         ${group.shared && C()?.journal?.length ? `<button type="button" data-m="jImport">${icon('upload')} Verser mon journal perso dans le groupe</button>` : ''}
         <button type="button" data-m="manual">${icon('book')} Manuel d’utilisation</button>
         <button type="button" data-m="soundToggle">${icon('d20')} Son des dés : ${snd.soundOn() ? 'activé' : 'coupé'}</button>
+        ${D3.supported() ? `<button type="button" data-m="dice3dToggle">${icon('d20')} Dés 3D : ${D3.setting() ? 'activés' : 'coupés'}</button>` : ''}
+        ${D3.supported() && C() && !C().stub ? `<button type="button" data-m="diceLook">🎨 Mes dés (apparence des dés 3D)</button>` : ''}
         <button type="button" data-m="realToggle">🎲 Dés : ${realDice() ? 'je lance mes propres dés' : 'l’appli lance les dés'}</button>
       </div>
       <p class="small muted center">Fiche Dragonbane · fonctionne hors ligne</p>`,
@@ -4529,6 +4619,14 @@ const A = {
     toast(realDice() ? 'Tu lances tes dés : indique le résultat de chaque jet' : 'L’appli lance les dés');
     render();
   },
+  dice3dToggle() {
+    D3.setSetting(!D3.setting());
+    if (!D3.setting()) { toast('Dés 3D coupés : les dés dessinés roulent'); return; }
+    if (!D3.enabled()) { toast('Dés 3D activés, mais les animations sont réduites sur cet appareil'); return; }
+    toast('Dés 3D activés');
+    D3.roll([{ sides: 20, value: R.d(20) }, { sides: 6, value: R.d(6) }], null, C()?.dice3d).catch(() => toast('Les dés 3D ne se chargent pas'));
+  },
+  diceLook() { diceLookDialog(C()); },
   soundToggle() {
     snd.setSound(!snd.soundOn());
     toast(snd.soundOn() ? 'Son des dés activé' : 'Son des dés coupé');
@@ -5579,6 +5677,8 @@ store.sync();
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+// Dés 3D : les bibliothèques se chargent en arrière-plan, pour que le premier lancer parte tout de suite
+window.addEventListener('load', () => setTimeout(() => D3.preload().catch(() => {}), 1500));
 
 // Pour le débogage dans la console
 window.__db = { store, R, getPath, group, ui, render };

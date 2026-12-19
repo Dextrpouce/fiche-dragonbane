@@ -1,9 +1,10 @@
 // Service worker : garde l'appli en cache pour qu'elle fonctionne sans internet.
-const VERSION = 'v120';
+const VERSION = 'v121';
 const CACHE = `dragonbane-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/rules.js', 'js/library.js', 'js/manual.js', 'js/group.js', 'js/combat-rules.js', 'js/sound.js', 'js/sketch.js', 'js/media.js', 'js/journal-ops.js', 'js/creation-data.js', 'js/mapstore.js', 'js/printsheet.js','js/store.js', 'js/cloud.js', 'js/config.js',
+  'js/dice3d.js', 'js/vendor/three.module.min.js', 'js/vendor/cannon-es.js', 'js/vendor/RoomEnvironment.js',
   'icons/favicon-64.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-maskable-512.png', 'icons/dragon.png', 'icons/demon.png', 'img/fiche-dragonbane.jpg',
 ];
 

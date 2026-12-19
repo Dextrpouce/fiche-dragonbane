@@ -20,7 +20,7 @@ export const MANUAL = [
     <p>Réussite si le dé est inférieur ou égal au niveau. <b>1 = Dragon</b>, <b>20 = Démon</b> : la compétence est cochée toute seule.</p>
     <p>Raté ? Tu peux <b>forcer le jet</b> en choisissant un état (impossible sur un Démon).</p>
     <p>Tes états, ton armure, tes objets magiques ✨ et la musique du barde ajoutent leurs avantages, désavantages ou bonus automatiquement.</p>
-    <p>Avant le jet, la fenêtre montre les dés qui seront lancés (vert-bleu : avantage, rouge : désavantage). Les dés roulent un instant, avec un bruit de dés, avant le résultat. Le son se coupe dans le menu ⋮ › Son des dés.</p>`],
+    <p>Avant le jet, la fenêtre montre les dés qui seront lancés (vert-bleu : avantage, rouge : désavantage). Les dés roulent en 3D sur l’écran (ils rebondissent, avec le bruit des chocs), puis volent jusqu’à leur place dans la fenêtre. Si un dé reste cassé, appuyé contre un autre, touche la table pour le remettre à plat ; toucher pendant le lancer montre tout de suite le résultat. Menu ⋮ › Dés 3D les coupe (les dés dessinés roulent alors), Menu ⋮ › Mes dés choisit leur apparence (jeu, matière, couleurs), et Menu ⋮ › Son des dés coupe le son.</p>`],
   ['Jouer avec tes propres dés', `
     <p>À droite de chaque compétence, le losange vide <b>✧</b>. Tu as fait un Dragon ou un Démon avec tes dés ? Touche-le et confirme : la compétence est cochée <b>✦</b>.</p>`],
   ['Fiche', `
