@@ -422,6 +422,7 @@ function render() {
   if (ui.tab === 'biblio' && ui.libSearch) filterLib();
   if (ui.tab === 'journal') { afterJournal(); if (ui.jSearch) filterJournal(); } else { sketchCtl = null; stopSketchWatch(); }
   presWatch(); presShow();
+  rotWatch(); // trophées tournants et titres du jour : annoncer ce qui vient de changer
 }
 
 function topbar(c) {
@@ -3162,16 +3163,75 @@ function trophyNext() {
   let pop = document.getElementById('trophy-pop');
   if (!pop) { pop = document.createElement('div'); pop.id = 'trophy-pop'; pop.setAttribute('popover', 'manual'); pop.setAttribute('role', 'status'); document.body.append(pop); }
   const tier = TR.TIERS[t.tier];
-  pop.innerHTML = `<div class="tp-card ${t.tier}"><span class="tp-ico">${t.icon}</span><span class="tp-txt"><small>🏆 Trophée débloqué · ${tier.name} · +${tier.pts} pts</small><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></span></div>`;
+  const head = t.head || `🏆 Trophée débloqué · ${tier.name} · +${tier.pts} pts`; // head : trophée tournant ou titre du jour
+  pop.innerHTML = `<div class="tp-card ${t.tier}"><span class="tp-ico">${t.icon}</span><span class="tp-txt"><small>${esc(head)}</small><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></span></div>`;
   // au premier plan, même au-dessus d'une fenêtre ouverte
   try { if (pop.matches(':popover-open')) pop.hidePopover(); pop.showPopover(); } catch { pop.classList.add('tp-fallback'); }
   pop.classList.remove('tp-out'); void pop.offsetWidth; pop.classList.add('tp-in');
-  snd.levelUp(t.tier === 'or');
+  snd.levelUp(t.tier === 'or' && !t.lead);
   navigator.vibrate?.([20, 30, 20, 30, 60]);
   setTimeout(() => {
     pop.classList.remove('tp-in'); pop.classList.add('tp-out');
     setTimeout(() => { try { pop.hidePopover(); } catch { /* sans popover */ } pop.classList.remove('tp-out', 'tp-fallback'); trophyNext(); }, 450);
   }, 3600);
+}
+
+// Trophées tournants et titres du jour : on retient (par appareil) ce que chacun de mes personnages détient, pour
+// annoncer quand il prend un trophée (carte), le perd (message) ou prend la tête d'un titre de la séance (carte, une fois par titre et par jour).
+// La première fois qu'on voit un personnage, rien n'est annoncé ; groupe partagé : on attend les stats des autres.
+const ROT_KEY = 'dragonbane.rotSeen';
+let rotTimer = null;
+function rotWatch() { clearTimeout(rotTimer); rotTimer = setTimeout(rotCheck, 400); }
+function rotCheck() {
+  if (ui.mjView || (group.shared?.id && cloud.user() && !statsReady)) return;
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem(ROT_KEY) || '{}'); } catch { seen = {}; }
+  const day = TR.todayKey();
+  const rows = rankRows(); const byId = Object.fromEntries(rows.map((x) => [x.cid, x]));
+  const rot = TR.rotating(rows);
+  const todayRows = rows.filter((x) => x.day === day && TR.active(x));
+  const nm = (cid) => byId[cid]?.name || 'quelqu’un';
+  const lost = []; let changed = false;
+  const oldH = seen._h || {}; // détenteur de chaque trophée au dernier passage (pour dire à qui on l'a pris)
+  const newH = Object.fromEntries(rot.filter((o) => o.holder).map((o) => [TR.SESSION_TITLES[o.ti][1], o.holder]));
+  if (JSON.stringify(newH) !== JSON.stringify(oldH)) { seen._h = newH; changed = true; }
+  for (const me of rows.filter((x) => x.me)) {
+    const key = (ti) => TR.SESSION_TITLES[ti][1];
+    const held = rot.filter((o) => o.holder === me.cid).map((o) => key(o.ti));
+    // tête du titre du jour : seulement s'il y a au moins deux personnages en jeu aujourd'hui
+    const leads = []; // [ti, ex æquo avec…]
+    if (todayRows.length >= 2) TR.SESSION_TITLES.forEach(([, , val, , rotOnly], ti) => {
+      if (rotOnly) return;
+      const sc = todayRows.map((x) => ({ cid: x.cid, v: val(x) })).filter((o) => o.v > 0);
+      const top = Math.max(0, ...sc.map((o) => o.v));
+      const tops = sc.filter((o) => o.v === top).map((o) => o.cid);
+      if (top > 0 && tops.includes(me.cid)) leads.push([ti, tops.filter((cid) => cid !== me.cid)]);
+    });
+    const old = seen[me.cid];
+    const lead = old?.day === day ? [...(old.lead || [])] : [];
+    const who = me.cid === C()?.id ? '' : `${me.name} · `;
+    if (old) {
+      for (const o of rot) {
+        const k = key(o.ti); const [ic, name] = TR.ROTATING[o.ti];
+        const had = (old.hold || []).includes(k);
+        if (o.holder === me.cid && !had) {
+          const prev = oldH[k] && oldH[k] !== me.cid ? oldH[k] : o.history.slice().reverse().find((h) => h.holder && h.holder !== me.cid)?.holder;
+          trophyHeld.push({ tier: 'or', icon: ic, name, head: `${who}🏅 Trophée tournant · tu le prends`, desc: `${TR.SESSION_TITLES[o.ti][1]} : ${o.wins[me.cid]} séance${o.wins[me.cid] > 1 ? 's' : ''}${prev ? ` · pris à ${nm(prev)}` : ''}` });
+        } else if (had && o.holder !== me.cid) lost.push(`${ic} ${who}${name} : ${o.holder ? `pris par ${nm(o.holder)}` : 'perdu'}`);
+      }
+      const fresh = leads.filter(([ti]) => !lead.includes(key(ti)));
+      if (fresh.length) {
+        const ti0 = fresh[0][0]; const tied = fresh.filter(([, w]) => w.length);
+        trophyHeld.push({ tier: 'argent', lead: true, icon: TR.SESSION_TITLES[ti0][0], head: `${who}⚡ Séance du jour · tu prends la tête`,
+          name: fresh.map(([ti]) => TR.SESSION_TITLES[ti][1]).join(', '),
+          desc: fresh.length === 1 ? `${TR.SESSION_TITLES[ti0][3](byId[me.cid])}${tied.length ? ` · ex æquo avec ${tied[0][1].map(nm).join(', ')}` : ''}` : (tied.length ? `ex æquo pour ${tied.map(([ti]) => TR.SESSION_TITLES[ti][1].toLowerCase()).join(', ')}` : 'personne ne fait mieux aujourd’hui') });
+      }
+    }
+    const next = { hold: held, day, lead: [...new Set([...lead, ...leads.map(([ti]) => key(ti))])] };
+    if (JSON.stringify(next) !== JSON.stringify(old)) { seen[me.cid] = next; changed = true; }
+  }
+  if (changed) localStorage.setItem(ROT_KEY, JSON.stringify(seen));
+  if (lost.length) toast(lost.join(' · '));
+  flushTrophies();
 }
 
 // Onglet Progrès : tous les trophées, gagnés (dorés, avec la date) ou à gagner (grisés, avec la progression)
@@ -3193,15 +3253,15 @@ function trophyCard(c) {
 }
 
 // Classement du groupe : chaque joueur publie le résumé de ses personnages de la partie (groups/{code}/media/stats_{id})
-let statsList = []; let statsStop = null; let statsGid = null; let statsErr = '';
+let statsList = []; let statsStop = null; let statsGid = null; let statsErr = ''; let statsReady = false;
 const statsSent = new Map(); let statsTimer = null;
 function statsWatch() {
   const g = group.shared?.id || null;
   if (g === statsGid || (g && !cloud.user())) return;
-  statsStop?.(); statsStop = null; statsGid = g; statsList = []; statsErr = '';
+  statsStop?.(); statsStop = null; statsGid = g; statsList = []; statsErr = ''; statsReady = false;
   if (!g) return;
   statsStop = cloud.watchStats(g, (l) => {
-    statsList = l; statsErr = '';
+    statsList = l; statsErr = ''; statsReady = true; rotWatch();
     if (ui.tab === 'groupe' && !dlg.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
   }, (e) => { statsErr = e?.code === 'permission-denied' ? 'Classement refusé par Firebase (règle « media »)' : ''; });
   store.list().forEach((c) => sendStats(c)); // mes personnages de cette partie
