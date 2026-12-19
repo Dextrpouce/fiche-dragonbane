@@ -296,6 +296,7 @@ function renderWelcome() {
 function render() {
   const c = C();
   if (!c) { renderWelcome(); return; }
+  store.list().forEach((ch) => ch.portrait && rosterThumb(ch)); // miniatures prêtes avant d'ouvrir une liste (les fenêtres ne se redessinent pas)
   if (ui.tab === 'magie' && !R.isCaster(c)) ui.tab = 'fiche';
   if ((ui.guest || ui.mjView) && ui.mode !== 'normal') ui.mode = 'normal'; // personnage prêté ou vu par le MJ : ni mode libre ni progression
   if (ui.tab === 'mj' && !isMJ()) ui.tab = 'fiche';
@@ -1771,7 +1772,7 @@ function mjSecretBlock(kind, id) {
   const list = mjSecrets(kind, id);
   if (!list.length) return '';
   return `<div class="mj-secrets full"><p class="small"><b>👑 Secrets des joueurs</b> <span class="muted">(visibles par toi seul)</span></p>
-    ${list.map(({ ch, player, t }) => `<p class="small mj-secret"><b>${esc(ch.name)}</b>${player ? ` <span class="muted">(${esc(player)})</span>` : ''} : ${esc(t)}</p>`).join('')}</div>`;
+    ${list.map(({ ch, player, t }) => `<p class="small mj-secret">${charFace(ch.id, ch.name, 'inline', ch)}<b>${esc(ch.name)}</b>${player ? ` <span class="muted">(${esc(player)})</span>` : ''} : ${esc(t)}</p>`).join('')}</div>`;
 }
 const MJ_SKILLS = ['vigilance', 'esquive', 'discretion', 'fouille', 'persuasion', 'bluff', 'soins'];
 function mjCard(ch, player, owner) {
@@ -3122,12 +3123,14 @@ function rankRows() {
   const others = shared ? statsList.filter((x) => x.uid !== cloud.uid() && members[x.uid] && !ids.has(x.cid)).map((x) => ({ ...x, player: members[x.uid] || x.player || '' })) : [];
   return [...mine, ...others];
 }
-// Visage d'un personnage : la vignette publiée dans la liste du groupe, sinon celle de mon portrait, sinon l'initiale
-function faceOf(x) {
-  const mine = x?.me ? store.list().find((c) => c.id === x.cid) : null;
-  const src = (group.shared && G().roster?.[x?.cid]?.thumb) || (mine ? rosterThumb(mine) : '') || '';
-  return src ? `<span class="crest tiny photo" style="background-image:url('${src}')"></span>` : `<span class="crest tiny">${esc((x?.name || '?').trim().charAt(0).toUpperCase())}</span>`;
+// Miniature d'un personnage (cid) : la vignette de mon portrait si c'est l'un des miens, sinon celle publiée dans la liste
+// du groupe, sinon son initiale (ch : la fiche, quand on l'a). cls : tiny (28 px), small (32 px), inline (dans une phrase)
+function charFace(cid, name, cls = 'tiny', ch = null) {
+  const mine = ch?.portrait ? ch : cid ? store.list().find((c) => c.id === cid && !c.stub) : null;
+  const src = (mine?.portrait ? rosterThumb(mine) : '') || (group.shared && cid ? G().roster?.[cid]?.thumb : '') || '';
+  return src ? `<span class="crest ${cls} photo" style="background-image:url('${src}')" aria-hidden="true"></span>` : `<span class="crest ${cls}" aria-hidden="true">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
 }
+const faceOf = (x, cls) => charFace(x?.cid, x?.name, cls);
 // Course aux trophées : chaque trophée tournant, son détenteur, et qui gagne le titre aujourd'hui (une seule carte)
 function raceCard() {
   const day = TR.todayKey();
@@ -3169,7 +3172,7 @@ function raceCard() {
   </section>`;
 }
 // Une ligne des fenêtres de détail du groupe : rang, nom (joueur), valeur
-const detRow = (x, i, val, muted = false) => `<div class="gd-row ${x?.me ? 'me' : ''} ${muted ? 'muted' : ''}"><span class="gd-pos">${muted ? '' : ['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="gd-name"><b>${esc(x?.name || '?')}</b>${x?.player ? `<small>${esc(x.player)}</small>` : ''}</span><span class="gd-val">${esc(val)}</span></div>`;
+const detRow = (x, i, val, muted = false) => `<div class="gd-row ${x?.me ? 'me' : ''} ${muted ? 'muted' : ''}"><span class="gd-pos">${muted ? '' : ['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="gd-who">${faceOf(x)}<span class="gd-name"><b>${esc(x?.name || '?')}</b>${x?.player ? `<small>${esc(x.player)}</small>` : ''}</span></span><span class="gd-val">${esc(val)}</span></div>`;
 function rankCard() {
   const shared = !!group.shared?.id && !!cloud.user();
   const rows = rankRows().sort((a, b) => b.points - a.points || b.count - a.count || b.dragons - a.dragons || a.name.localeCompare(b.name, 'fr'));
@@ -3180,7 +3183,7 @@ function rankCard() {
     <h2>🏆 Classement</h2>
     <div class="rank-list">${rows.map((x, i) => `<button class="rank-row ${x.me ? 'me' : ''} ${i < 3 ? `top${i + 1}` : ''}" data-act="rankDetail" data-cid="${esc(x.cid)}">
       <span class="rk-pos">${medal(i)}</span>
-      <span class="rk-name"><b>${esc(x.name)}</b>${x.player ? `<small>${esc(x.player)}</small>` : ''}</span>
+      <span class="rk-face">${faceOf(x, 'small')}</span><span class="rk-name"><b>${esc(x.name)}</b>${x.player ? `<small>${esc(x.player)}</small>` : ''}</span>
       <span class="rk-pts"><b>${x.points}</b><small>pts</small></span>
       <span class="rk-stats"><span title="Trophées">🏆 ${x.count}</span><span title="Dragons">🐉 ${x.dragons}</span><span title="Démons">👹 ${x.demons}</span><span title="Meilleurs dégâts en un jet">💥 ${x.maxDmg}</span></span>
     </button>`).join('')}</div>
@@ -3490,7 +3493,7 @@ function requestsCard(g) {
       <div class="req-votes"><button class="vote ${mine > 0 ? 'on' : ''}" data-act="reqVote" data-id="${r.id}" data-v="1" title="${esc(ups.join(', ') || 'Pour')}">👍 ${ups.length}</button><button class="vote down ${mine < 0 ? 'on' : ''}" data-act="reqVote" data-id="${r.id}" data-v="-1" title="${esc(downs.join(', ') || 'Contre')}">👎 ${downs.length}</button></div>
       <button class="req-main" data-act="reqOpen" data-id="${r.id}">
         <span class="req-title"><b>${esc(r.name)}${+r.qty > 1 ? ` ×${r.qty}` : ''}</b> ${reqBadge(r)}${money}</span>
-        <small>${r.forName ? `pour <b>${esc(r.forName)}</b>` : 'pour le groupe'} · ${fmtMoney(cost)}${+r.paid ? ` · versé ${fmtMoney(+r.paid)}, <b>reste ${fmtMoney(rest)}</b>` : ''}${r.where ? ` · ${esc(r.where)}` : ''}${r.eta ? ` · prêt : ${esc(r.eta)}` : ''}</small>
+        <small>${r.forName ? `pour ${r.forId ? charFace(r.forId, r.forName, 'inline') : ''}<b>${esc(r.forName)}</b>` : 'pour le groupe'} · ${fmtMoney(cost)}${+r.paid ? ` · versé ${fmtMoney(+r.paid)}, <b>reste ${fmtMoney(rest)}</b>` : ''}${r.where ? ` · ${esc(r.where)}` : ''}${r.eta ? ` · prêt : ${esc(r.eta)}` : ''}</small>
         <small class="muted">demandé par ${esc(r.by)}${r.notes ? ` · ${esc(r.notes)}` : ''}</small>
       </button>
       ${main}
@@ -5065,7 +5068,7 @@ const A = {
     const groupName = (id) => group.list.find((r) => r.id === id)?.name || '';
     // Partie d'un personnage : celle qu'il a retenue (sinon le groupe actif, si je n'en suis pas le MJ)
     const gOf = (c) => c.groupId || null;
-    const charRow = (c, gid) => `<div class="char-row"><button type="button" data-id="${c.id}" class="${c.id === cur?.id && !cur?.stub ? 'on' : ''}"><span class="crest small">${esc((c.name || '?').charAt(0).toUpperCase())}</span><span><b>${esc(c.name || 'Sans nom')}</b><small>${esc([R.kinName(c), R.profName(c)].filter(Boolean).join(' · '))}</small></span></button>
+    const charRow = (c, gid) => `<div class="char-row"><button type="button" data-id="${c.id}" class="${c.id === cur?.id && !cur?.stub ? 'on' : ''}">${charFace(c.id, c.name, 'small')}<span><b>${esc(c.name || 'Sans nom')}</b><small>${esc([R.kinName(c), R.profName(c)].filter(Boolean).join(' · '))}</small></span></button>
         ${sh && gid === sh.id ? `<label class="check lend-check" title="Si tu es absent, les autres joueurs du groupe pourront le jouer (mode Jeu uniquement)"><input type="checkbox" data-lend="${c.id}" ${lentHere(c) ? 'checked' : ''}><span>Prêter</span></label>` : ''}</div>`;
     // Un bloc par groupe : mener la partie (MJ), mes personnages, les personnages prêtés
     const blocks = group.list.map((r) => {
@@ -5078,7 +5081,7 @@ const A = {
         <div class="menu-list">
           ${r.role === 'mj' ? `<button type="button" data-mjg="${r.id}" class="${cur?.stub && active ? 'on' : ''}"><span class="crest small">👑</span><span><b>Mener la partie</b><small>Onglets MJ, Journal, Groupe, Biblio</small></span></button>` : ''}
           ${chars.map((c) => charRow(c, r.id)).join('')}
-          ${lent.map((p) => `<button type="button" data-guest="${p.id}" data-gid="${r.id}" class="${ui.guest?.id === p.id ? 'on' : ''}"><span class="crest small">🎭</span><span><b>${esc(p.name)}</b><small>prêté · joueur : ${esc(p.owner || '?')}</small></span><span class="btn small">Jouer</span></button>`).join('')}
+          ${lent.map((p) => `<button type="button" data-guest="${p.id}" data-gid="${r.id}" class="${ui.guest?.id === p.id ? 'on' : ''}">${charFace(p.id, p.name, 'small', p)}<span><b>${esc(p.name)}</b><small>prêté · joueur : ${esc(p.owner || '?')}</small></span><span class="btn small">Jouer</span></button>`).join('')}
           ${r.role !== 'mj' ? `<button type="button" class="pick-add" data-newin="${r.id}">${icon('plus')} Nouveau personnage dans ce groupe</button>` : ''}
         </div>
       </section>`;
@@ -5521,7 +5524,7 @@ const A = {
       ['Série', (x) => x.dBestRun], ['Forcés', (x) => x.dPushes], ['💥 max', (x) => x.dMaxDmg], ['Dégâts', (x) => x.dDmg], ['Critiques', (x) => x.dCrits], ['🧪', (x) => +x.dPotions || 0], ['📈', (x) => +x.dUps || 0]];
     openDialog({ title: '📊 Tableau de la séance', cls: 'wide gdetail', body: `<p class="small muted">Séance du jour (${fmtDate(Date.now())}) · « Série » : plus longue série d’échecs.</p>
       <div class="gd-table-wrap"><table class="gd-table"><thead><tr><th></th>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((x) => `<tr class="${x.me ? 'me' : ''}"><th>${esc(x.name)}${x.player ? `<small>${esc(x.player)}</small>` : ''}</th>${cols.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, actions: [closeBtn] });
+      <tbody>${rows.map((x) => `<tr class="${x.me ? 'me' : ''}"><th><span class="gd-th-who">${faceOf(x)}<span>${esc(x.name)}</span></span>${x.player ? `<small>${esc(x.player)}</small>` : ''}</th>${cols.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, actions: [closeBtn] });
   },
   rotDetail(el) {
     const ti = +el.dataset.t; const rows = rankRows(); const byId = Object.fromEntries(rows.map((x) => [x.cid, x]));
@@ -5541,7 +5544,7 @@ const A = {
     const got = rows.map((x) => new Set(x.got || []));
     const MED = { bronze: '🥉', argent: '🥈', or: '🥇' };
     const short = (n) => (n.length > 10 ? `${n.split(/[\s-]/)[0].slice(0, 9)}…` : n);
-    const head = `<tr><th></th>${rows.map((x) => `<th class="${x.cid === sel ? 'sel' : ''}" title="${esc(x.name)}${x.player ? ` (${esc(x.player)})` : ''}"><b>${esc(short(x.name))}</b><small>${x.points} pts · ${x.count}</small></th>`).join('')}</tr>`;
+    const head = `<tr><th></th>${rows.map((x) => `<th class="${x.cid === sel ? 'sel' : ''}" title="${esc(x.name)}${x.player ? ` (${esc(x.player)})` : ''}">${faceOf(x)}<b>${esc(short(x.name))}</b><small>${x.points} pts · ${x.count}</small></th>`).join('')}</tr>`;
     const body = TR.GROUPS.map(([g, gname]) => {
       const list = TR.TROPHIES.filter((t) => t.g === g && got.some((gs) => gs.has(t.id)));
       if (!list.length) return '';

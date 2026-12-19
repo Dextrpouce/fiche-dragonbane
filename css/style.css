@@ -1316,11 +1316,12 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 
 /* Onglet Groupe : classement */
 .rank-list { display: flex; flex-direction: column; gap: 6px; }
-.rank-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: 'pos name pts' 'pos stats stats'; align-items: center; gap: 2px 10px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 80, 30, .07); border: 1px solid rgba(120, 80, 30, .14); }
+.rank-row { display: grid; grid-template-columns: 34px 32px minmax(0, 1fr) auto; grid-template-areas: 'pos face name pts' 'pos face stats stats'; align-items: center; gap: 2px 10px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 80, 30, .07); border: 1px solid rgba(120, 80, 30, .14); }
 .rank-row.me { border-color: var(--gold); }
 .rank-row.top1 { background: linear-gradient(90deg, rgba(236, 190, 70, .3), rgba(236, 190, 70, .05)); }
 .rank-row.top2 { background: linear-gradient(90deg, rgba(170, 180, 192, .3), rgba(170, 180, 192, .05)); }
 .rank-row.top3 { background: linear-gradient(90deg, rgba(196, 122, 60, .25), rgba(196, 122, 60, .04)); }
+.rk-face { grid-area: face; display: flex; }
 .rk-pos { grid-area: pos; font-size: 26px; text-align: center; }
 .rk-n { font-family: var(--font-title); font-size: 18px; color: var(--ink-soft); }
 .rk-name { grid-area: name; display: flex; flex-direction: column; min-width: 0; }
@@ -1392,6 +1393,10 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .race-none { color: var(--ink-soft); }
 .race-lbl { display: none; font-size: 11.5px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
 .crest.tiny { width: 28px; height: 28px; font-size: 14px; }
+.crest.inline { width: 18px; height: 18px; font-size: 10px; display: inline-grid; vertical-align: -4px; margin-right: 4px; }
+.gd-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gd-th-who { display: inline-flex; align-items: center; gap: 6px; }
+.tc-table thead th .crest { margin: 0 auto 3px; }
 .race-chip { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
 .race-chip.keep { background: rgba(61, 110, 58, .16); color: #2d5a2a; }
 .race-chip.tie { background: rgba(201, 149, 47, .24); color: #6e4a08; }
