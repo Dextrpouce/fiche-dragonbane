@@ -2874,13 +2874,13 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
         ${st.dmg ? (st.heal ? `<div class="heal-wrap">${dmgBox(st.dmg, st.dmgRolling, 'PV récupérés')}</div>` : `<div class="${st.dmgCrit ? 'dmg-crit' : ''}">${dmgBox(st.dmg, st.dmgRolling, st.dmgCrit ? '💥 Dégâts critiques' : 'Dégâts')}</div>`) : ''}
       </div>
       ${canPush ? `<div class="push"><p class="small"><b>Forcer le jet ?</b> Relance en acceptant un état :</p><div class="conds small">${free.map((a) => `<button class="cond-chip" data-r="push" data-k="${a.key}"><b>${a.cond}</b><small>${a.key}</small></button>`).join('')}</div></div>` : ''}
+      ${weapon && r?.success ? `<div class="dmg-opts">${opts().map((o, i) => `<button class="btn gold ${i ? 'small' : ''} ${o.crit ? 'crit' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
       <div class="dlg-actions">
         <button class="btn ghost" data-r="close">Fermer</button><span class="spacer"></span>
         ${next && r?.success ? `<button class="btn gold" data-r="next">${next.label}</button>` : ''}
         ${once && st.res ? '' : realDice() && !noReal ? (r ? `<button class="btn ${next && r?.success ? 'ghost' : ''}" data-r="again">${icon('d20')} Nouveau jet</button>` : '')
           : `<button class="btn ${next && r?.success ? 'ghost' : ''}" data-r="roll" ${st.rolling || st.dmgRolling ? 'disabled' : ''}>${icon('d20')} ${r ? 'Nouveau jet' : 'Lancer'}</button>`}
       </div>
-      ${weapon && r?.success ? `<div class="dmg-opts">${opts().map((o, i) => `<button class="btn gold ${i ? 'small' : ''} ${o.crit ? 'crit' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
     </div>`;
     // l'image des dés fait comme le bouton « Lancer » / « Nouveau jet » quand il est là
     const mainBtn = dlg.querySelector('.dlg-actions [data-r="roll"], .dlg-actions [data-r="again"]');
