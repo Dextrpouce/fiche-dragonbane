@@ -3,6 +3,7 @@ import { store } from './store.js';
 import * as cloud from './cloud.js';
 import * as snd from './sound.js';
 import * as D3 from './dice3d.js';
+import * as TR from './trophies.js';
 import * as SK from './sketch.js';
 import * as media from './media.js';
 import { applyJournalOp } from './journal-ops.js';
@@ -91,7 +92,8 @@ function toast(msg) {
 function commit(rerender = true) {
   C().updatedAt = Date.now();
   if (ui.mjView || C().stub) return void (rerender && render()); // fiche vue par le MJ ou MJ sans personnage : rien à enregistrer
-  if (ui.guest) pushGuest(); else { store.save(); pushLent(C()); pushMJ(C()); }
+  hold(TR.check(C())); flushTrophies(); // trophées liés à l'état de la fiche (bourse, compétence à 18…)
+  if (ui.guest) pushGuest(); else { store.save(); pushLent(C()); pushMJ(C()); pushStats(C()); }
   if (rerender) render();
 }
 
@@ -247,6 +249,7 @@ function deathApply(c, r, h) {
   const n = r.dragon || r.demon ? 2 : 1;
   if (r.success) c.death.succ = Math.min(3, c.death.succ + n); else c.death.fail = Math.min(3, c.death.fail + n);
   if (c.death.succ >= 3 && c.death.fail < 3) {
+    if (!ui.mjView) hold(TR.note(c, 'revived'));
     c.hp.cur = Math.min(R.maxHP(c), h);
     c.death = { succ: 0, fail: 0 };
     return `<b>Trois réussites : tu récupères ${h} PV (D6).</b>`;
@@ -295,7 +298,7 @@ function render() {
   if ((ui.guest || ui.mjView) && ui.mode !== 'normal') ui.mode = 'normal'; // personnage prêté ou vu par le MJ : ni mode libre ni progression
   if (ui.tab === 'mj' && !isMJ()) ui.tab = 'fiche';
   if (c.stub && !['mj', 'journal', 'groupe', 'biblio'].includes(ui.tab)) ui.tab = isMJ() ? 'mj' : 'groupe';
-  watchLent(); mjSync(); mjWatch();
+  watchLent(); mjSync(); mjWatch(); statsWatch();
   const y = window.scrollY;
   const marked = c.skills.filter((s) => s.mark).length;
   $app.innerHTML = `<div class="shell mode-${ui.mode}">
@@ -800,6 +803,7 @@ function viewGroupe(c) {
       <h2>Caisse et comptes</h2>
       ${accountsCard(g)}
     </section>
+    ${rankCard()}
     ${requestsCard(g)}
     ${carriers}
     <section class="card span-all">
@@ -1485,6 +1489,7 @@ function viewProg(c) {
       ${marked.length ? `<div class="skills">${marked.map((s) => skillRow(c, s)).join('')}</div>` : '<div class="empty">Aucune coche pour l’instant.</div>'}
       ${at18.length ? `<p class="small"><b>Compétence${at18.length > 1 ? 's' : ''} à 18 :</b> ${at18.map((s) => esc(s.name)).join(', ')}. Atteindre 18 donne immédiatement une nouvelle capacité héroïque (dont tu remplis le prérequis).</p>` : ''}
     </section>
+    ${trophyCard(c)}
     <section class="card span-all">
       <h2>Historique</h2>
       ${log}
@@ -2823,6 +2828,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     if (!st.dmgRolling && st.dmg && st.dmgPhotos?.res === st.dmg) putPhotos(dlg.querySelectorAll('.dmg .dmg-dice .die'), st.dmgPhotos.imgs);
     // Dragon ou Démon : l'effet part une fois, quand le résultat s'affiche
     if (r && (r.dragon || r.demon) && st.fx !== r) { st.fx = r; critFx(dlg.querySelector('.card.roll'), r.dragon ? 'dragon' : 'demon'); }
+    if (!st.rolling && !st.dmgRolling) flushTrophies(r?.dragon || r?.demon ? 1400 : 500); // trophées : une fois les dés posés
   };
   const roll = () => {
     st.res = R.rollD20(target, st.boons, st.banes);
@@ -2846,6 +2852,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     if (st.res.dragon && weapon) st.msg += ` 💥 Coup critique : la cible ne pare ou n’esquive qu’avec un Dragon. Choisis : dés de dégâts doublés${isRanged(weapon) ? '' : ', ou une deuxième attaque gratuite (dégâts normaux)'}.`;
     if (st.res.demon && skill?.kind === 'magie') st.msg += ' Incident magique !';
     onResult?.(st.res, st);
+    if (!ui.mjView) hold(TR.note(c, 'roll', { res: st.res, target, magic: skill?.kind === 'magie', sneak: boons.includes('attaque sournoise'), pushed: st.pushed }));
   };
   dlg.onclick = (e) => {
     const b = e.target.closest('[data-r]');
@@ -2871,6 +2878,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     if (k === 'again') { st.pushed = false; st.res = null; st.dmg = null; st.msg = ''; }
     if (k === 'push') {
       c.conditions[b.dataset.k] = true; st.pushed = true;
+      if (!ui.mjView) hold(TR.note(c, 'push'));
       commit(false);
       if (realDice() && !noReal) { st.res = null; st.dmg = null; st.msg = `Jet forcé : tu es ${R.ATTR[b.dataset.k].cond.toLowerCase()}. Relance tes dés et indique le résultat.`; } else {
         roll();
@@ -2886,6 +2894,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
       const wpMsg = o.name ? `${esc(o.name)} : −${o.wp} PVol (il t’en reste ${c.wp.cur}). ` : '';
       if (realDice() && !noReal) { st.dmg = null; st.msg = `${wpMsg}Dégâts : lance <b>${esc(o.expr)}</b> avec tes dés.`; } else {
         st.dmg = R.rollExpr(o.expr); st.dmgRolling = true;
+        if (!ui.mjView) hold(TR.note(c, 'dmg', { res: st.dmg, crit: !!o.crit }));
         st.msg = wpMsg;
       }
     }
@@ -2895,6 +2904,103 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
   dlg.onclose = () => { dlg.onclose = null; render(); };
   draw();
   if (!dlg.open) dlg.showModal();
+}
+
+// ================= Trophées =================
+// Les trophées gagnés attendent (hold) que les dés soient posés, puis s'annoncent un par un (bannière façon jeu vidéo).
+const trophyHeld = [];
+const hold = (list) => { if (list?.length) trophyHeld.push(...list); };
+let trophyTimer = null; let trophyBusy = false;
+const diceBusy = () => !!(document.querySelector('dialog.dice3d[open]') || dlg.querySelector('.dice.rolling, .dmg.rolling, .adv.wait'));
+function flushTrophies(delay = 600) {
+  if (!trophyHeld.length) return;
+  clearTimeout(trophyTimer);
+  trophyTimer = setTimeout(() => {
+    if (diceBusy() || trophyBusy) { flushTrophies(500); return; } // des dés roulent encore : on attend
+    trophyNext();
+  }, delay);
+}
+function trophyNext() {
+  const t = trophyHeld.shift(); if (!t) { trophyBusy = false; return; }
+  trophyBusy = true;
+  let pop = document.getElementById('trophy-pop');
+  if (!pop) { pop = document.createElement('div'); pop.id = 'trophy-pop'; pop.setAttribute('popover', 'manual'); pop.setAttribute('role', 'status'); document.body.append(pop); }
+  const tier = TR.TIERS[t.tier];
+  pop.innerHTML = `<div class="tp-card ${t.tier}"><span class="tp-ico">${t.icon}</span><span class="tp-txt"><small>🏆 Trophée débloqué · ${tier.name} · +${tier.pts} pts</small><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></span></div>`;
+  // au premier plan, même au-dessus d'une fenêtre ouverte
+  try { if (pop.matches(':popover-open')) pop.hidePopover(); pop.showPopover(); } catch { pop.classList.add('tp-fallback'); }
+  pop.classList.remove('tp-out'); void pop.offsetWidth; pop.classList.add('tp-in');
+  snd.levelUp(t.tier === 'or');
+  navigator.vibrate?.([20, 30, 20, 30, 60]);
+  setTimeout(() => {
+    pop.classList.remove('tp-in'); pop.classList.add('tp-out');
+    setTimeout(() => { try { pop.hidePopover(); } catch { /* sans popover */ } pop.classList.remove('tp-out', 'tp-fallback'); trophyNext(); }, 450);
+  }, 3600);
+}
+
+// Onglet Progrès : tous les trophées, gagnés (dorés, avec la date) ou à gagner (grisés, avec la progression)
+function trophyCard(c) {
+  if (c.stub) return '';
+  const s = TR.ensure(c); const got = c.trophy.got;
+  const tile = (t) => {
+    const d = got[t.id]; const pr = !d && t.prog ? t.prog(s, c) : null;
+    return `<div class="trophy ${t.tier} ${d ? 'got' : ''}" title="${esc(t.desc)}"><span class="tr-ico">${t.icon}</span><span class="tr-txt"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small>
+      ${d ? `<small class="tr-date">${fmtDate(d)}</small>` : pr ? `<span class="tr-bar"><i style="width:${Math.round(pr[0] / pr[1] * 100)}%"></i></span><small class="tr-date">${pr[0]} / ${pr[1]}</small>` : ''}</span></div>`;
+  };
+  return `<section class="card span-all trophies">
+    <h2>Trophées <small class="muted">${TR.count(c)} / ${TR.TROPHIES.length} · ${TR.points(c)} pts</small></h2>
+    <p class="small muted">🐉 ${+s.dragons || 0} Dragons · 👹 ${+s.demons || 0} Démons · 🎲 ${+s.rolls || 0} jets · 💥 meilleurs dégâts ${+s.maxDmg || 0}</p>
+    ${TR.GROUPS.map(([g, name]) => `<h3>${name}</h3><div class="trophy-grid">${TR.TROPHIES.filter((t) => t.g === g).map(tile).join('')}</div>`).join('')}
+  </section>`;
+}
+
+// Classement du groupe : chaque joueur publie le résumé de ses personnages de la partie (groups/{code}/media/stats_{id})
+let statsList = []; let statsStop = null; let statsGid = null; let statsErr = '';
+const statsSent = new Map(); let statsTimer = null;
+function statsWatch() {
+  const g = group.shared?.id || null;
+  if (g === statsGid || (g && !cloud.user())) return;
+  statsStop?.(); statsStop = null; statsGid = g; statsList = []; statsErr = '';
+  if (!g) return;
+  statsStop = cloud.watchStats(g, (l) => {
+    statsList = l; statsErr = '';
+    if (ui.tab === 'groupe' && !dlg.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
+  }, (e) => { statsErr = e?.code === 'permission-denied' ? 'Classement refusé par Firebase (règle « media »)' : ''; });
+  store.list().forEach((c) => sendStats(c)); // mes personnages de cette partie
+}
+async function sendStats(c) {
+  const g = group.shared?.id;
+  if (!g || !cloud.user() || !c || c.stub || !inActiveGroup(c)) return;
+  const sum = TR.summary(c); const key = JSON.stringify(sum);
+  if (statsSent.get(c.id) === key) return;
+  try { await cloud.putStats(g, c.id, { ...sum, player: group.shared.members?.[cloud.uid()] || '' }); statsSent.set(c.id, key); } catch { /* hors ligne : renvoyé au prochain changement */ }
+}
+function pushStats(c) { clearTimeout(statsTimer); statsTimer = setTimeout(() => sendStats(c), 2500); }
+
+function rankCard() {
+  const shared = !!group.shared?.id && !!cloud.user();
+  const members = group.shared?.members || {};
+  // Mes personnages : la version locale (à jour) ; les autres : ce qu'ils ont publié
+  const mine = store.list().filter((c) => !c.stub && (!shared || inActiveGroup(c))).map((c) => ({ ...TR.summary(c), cid: c.id, player: shared ? members[cloud.uid()] || '' : '', me: true }));
+  const ids = new Set(mine.map((x) => x.cid));
+  const others = shared ? statsList.filter((x) => x.uid !== cloud.uid() && members[x.uid] && !ids.has(x.cid)).map((x) => ({ ...x, player: members[x.uid] || x.player || '' })) : [];
+  const rows = [...mine, ...others].sort((a, b) => b.points - a.points || b.count - a.count || b.dragons - a.dragons || a.name.localeCompare(b.name, 'fr'));
+  if (!rows.length) return '';
+  const medal = (i) => ['🥇', '🥈', '🥉'][i] || `<span class="rk-n">${i + 1}</span>`;
+  const top = (k) => rows.reduce((m, x) => ((+x[k] || 0) > (+m?.[k] || 0) ? x : m), null);
+  const titles = rows.length > 1 ? [['🍀', 'Le plus chanceux', 'dragons', 'Dragon'], ['😈', 'Le plus maudit', 'demons', 'Démon'], ['💥', 'Le plus brutal', 'maxDmg', 'dégât', ' en un jet'], ['🎲', 'Le plus assidu', 'rolls', 'jet'], ['📈', 'Le plus studieux', 'ups', 'amélioration']]
+    .map(([ic, lbl, k, unit, more = '']) => { const x = top(k); return x ? `<span class="rk-title">${ic} <b>${lbl}</b> : ${esc(x.name)} <small class="muted">(${x[k]} ${unit}${x[k] > 1 ? 's' : ''}${more})</small></span>` : ''; }).filter(Boolean) : [];
+  return `<section class="card span-all rank">
+    <h2>🏆 Classement</h2>
+    <div class="rank-list">${rows.map((x, i) => `<div class="rank-row ${x.me ? 'me' : ''} ${i < 3 ? `top${i + 1}` : ''}">
+      <span class="rk-pos">${medal(i)}</span>
+      <span class="rk-name"><b>${esc(x.name)}</b>${x.player ? `<small>${esc(x.player)}</small>` : ''}</span>
+      <span class="rk-pts"><b>${x.points}</b><small>pts</small></span>
+      <span class="rk-stats"><span title="Trophées">🏆 ${x.count}</span><span title="Dragons">🐉 ${x.dragons}</span><span title="Démons">👹 ${x.demons}</span><span title="Meilleurs dégâts en un jet">💥 ${x.maxDmg}</span></span>
+    </div>`).join('')}</div>
+    ${titles.length ? `<div class="rank-titles">${titles.join('')}</div>` : ''}
+    ${shared ? (statsErr ? `<p class="small bad">${esc(statsErr)}</p>` : '') : '<p class="small muted">Partage le groupe pour te comparer aux autres joueurs (onglet Groupe › partage).</p>'}
+  </section>`;
 }
 
 // Effet Dragon (1) / Démon (20) sur la fenêtre de jet : son, vibration, et (sauf « moins d'animations »)
@@ -5119,6 +5225,7 @@ const A = {
     if (r === 'shift') {
       confirmDialog('Repos long', 'Un quart complet en lieu sûr : tous les PV, tous les PVol et tous les états sont récupérés.', 'Se reposer', () => {
         c.hp.cur = R.maxHP(c); c.wp.cur = R.maxWP(c); c.conditions = {}; c.death = { succ: 0, fail: 0 }; c.rests = {};
+        hold(TR.note(c, 'rest'));
         commit(); toast('Repos long : tout est récupéré');
       });
     }
@@ -5330,6 +5437,7 @@ const A = {
         if (overcome) { c.notes = `${c.notes ? `${c.notes}\n` : ''}Faiblesse surmontée (${fmtDate(Date.now())}) : ${c.weakness}`; c.weakness = ''; }
         c.pendingMarks = (+c.pendingMarks || 0) + n;
         logEntry(c, `Fin de séance : ${n} coche${n > 1 ? 's' : ''} à placer`, { type: 'marks', n });
+        hold(TR.note(c, 'session'));
         if (ui.guest) { commit(); toast(`${n} coche${n > 1 ? 's' : ''} pour ${c.name} : son joueur les placera`); return; }
         ui.tab = 'prog';
         commit();
@@ -5377,6 +5485,7 @@ const A = {
       return { s, roll, up, before };
     });
     const ups = results.filter((r) => r.up);
+    hold(TR.note(c, 'advance', { ups: ups.length }));
     const use = c.sessionUse || {}; c.sessionUse = {}; // nouvelle séance : les jets repartent de zéro
     logEntry(c, `Amélioration : ${ups.length ? ups.map((r) => `${r.s.name} ${r.before}→${r.s.value}`).join(', ') : 'aucune compétence améliorée'}`, { type: 'advance', prev, use });
     commit();

@@ -347,3 +347,13 @@ export async function leaveGroup(id) {
     tx.update(groupDoc(id), { members: d.members.filter((m) => m !== u.uid), memberNames: names });
   });
 }
+
+// ----- Classement du groupe : un résumé des trophées de chaque personnage (groups/{code}/media/stats_{id}, même règle que les croquis) -----
+export async function putStats(g, id, data) {
+  const u = who();
+  await fb.setDoc(mediaDoc(g, `stats_${id}`), { ...data, kind: 'stats', uid: u.uid, cid: id, at: Date.now() });
+}
+export function watchStats(g, onData, onError) {
+  const q = fb.query(fb.collection(db, 'groups', g, 'media'), fb.where('kind', '==', 'stats'));
+  return fb.onSnapshot(q, (snap) => { const list = []; snap.forEach((d) => list.push(d.data())); onData(list); }, (e) => onError?.(e));
+}
