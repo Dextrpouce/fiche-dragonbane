@@ -4049,7 +4049,11 @@ function creationWizard() {
         // Attributs : placer le score tiré, ou échanger deux scores
         f.querySelectorAll('[data-at]').forEach((b) => { b.onclick = () => {
           const k = b.dataset.at;
-          if (st.pending && st.attrs[k] == null) { st.attrs[k] = st.pending.total; st.pending = null; }
+          if (st.pending && st.attrs[k] == null) {
+            st.attrs[k] = st.pending.total; st.pending = null;
+            // score placé : le jet suivant part tout seul (s'il reste des attributs)
+            if (R.ATTRS.some((x) => st.attrs[x.key] == null)) setTimeout(() => { if (!st.pending && !st.rolling) dlg.querySelector('[data-wz=attr]')?.click(); }, 350);
+          }
           else if (!st.pending && R.ATTRS.every((a) => st.attrs[a.key] != null) && !st.swapped) {
             if (!st.swapSel) st.swapSel = k;
             else if (st.swapSel === k) st.swapSel = null;
