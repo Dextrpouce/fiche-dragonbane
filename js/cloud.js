@@ -204,7 +204,7 @@ export function watchGroup(id, onData, onError) {
     if (!snap.exists()) { onError?.(new Error('Groupe introuvable')); return; }
     const d = snap.data();
     // Administrateur parti sans successeur : le plus ancien membre le devient
-    onData({ id, name: d.name, members: d.memberNames || {}, owner: (d.owner && (d.members || []).includes(d.owner) ? d.owner : d.members?.[0]) || '', mj: d.mj || '', mjName: d.mjName || '', invite: d.invite || '', state: JSON.parse(d.json || '{}'), updatedAt: d.updatedAt || 0 });
+    onData({ id, name: d.name, members: d.memberNames || {}, owner: (d.owner && (d.members || []).includes(d.owner) ? d.owner : d.members?.[0]) || '', ownerSaved: d.owner || '', mj: d.mj || '', mjName: d.mjName || '', invite: d.invite || '', state: JSON.parse(d.json || '{}'), updatedAt: d.updatedAt || 0 });
   }, (e) => onError?.(e));
 }
 

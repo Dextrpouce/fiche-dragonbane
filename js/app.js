@@ -2093,7 +2093,17 @@ async function playSend(c) {
 function pushPlay(c) { clearTimeout(playTimer); playTimer = setTimeout(async () => { if (!(await playSend(c))) playSync(true); }, 3000); }
 // Une fois par session (et à chaque changement de groupe, d'administrateur ou de MJ) : toutes mes fiches du groupe ;
 // en cas d'échec (hors ligne, règle pas encore en place), on réessaie toutes les minutes
+// Groupes anciens : l'administrateur (le premier membre) n'est pas écrit dans le document du groupe.
+// La règle « play » lit ce champ « owner » : l'appli de l'administrateur l'enregistre une fois.
+const ownerFixed = new Set();
+function saveOwner() {
+  const sh = group.shared;
+  if (!sh || !('ownerSaved' in sh) || !isAdmin() || sh.ownerSaved === cloud.uid() || ownerFixed.has(sh.id)) return;
+  ownerFixed.add(sh.id);
+  cloud.setGroupOwner(sh.id, cloud.uid()).catch(() => ownerFixed.delete(sh.id));
+}
 function playSync(force = false) {
+  saveOwner();
   const sh = group.shared;
   const key = playNeeded() ? `${sh.id}/${sh.owner}/${sh.mj || ''}/${cloud.uid()}` : '';
   if (!key || (key === playKey && !force)) return;
