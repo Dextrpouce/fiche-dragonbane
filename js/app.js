@@ -2912,7 +2912,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     // Jets de la séance par compétence (pour le conseil d'amélioration) ; un jet poussé ne compte pas deux fois
     if (skill && !st.counted) { st.counted = true; c.sessionUse ??= {}; c.sessionUse[skill.id] = (+c.sessionUse[skill.id] || 0) + 1; commit(false); }
     if (skill && (st.res.dragon || st.res.demon) && !skill.mark) {
-      skill.mark = 'jeu';
+      skill.mark = 'jeu'; skill.markDay = TR.todayKey(); // jour de la coche : l'amélioration comptera pour cette séance
       st.msg = `✦ ${esc(skill.name)} est cochée pour l’amélioration.`;
       commit(false);
     }
@@ -3062,7 +3062,7 @@ function rankRows() {
 // Séance du jour : titres pour le plus chanceux, le pire malchanceux, le gros bill…
 function sessionCard() {
   const day = TR.todayKey();
-  const rows = rankRows().filter((x) => x.day === day && x.dRolls + x.dDmg > 0);
+  const rows = rankRows().filter((x) => x.day === day && TR.active(x));
   if (!rows.length) return '';
   const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt], ti) => {
     const best = rows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
@@ -5173,7 +5173,7 @@ const A = {
         if (s.mark === 'seance') c.pendingMarks++;
         s.mark = false;
       } else if (s.value >= 18) { toast(`${s.name} est déjà au maximum (18)`); return; }
-      else if (c.pendingMarks > 0) { s.mark = 'seance'; c.pendingMarks--; }
+      else if (c.pendingMarks > 0) { s.mark = 'seance'; s.markDay = c.marksDay || TR.todayKey(); c.pendingMarks--; }
       else { toast('Plus de coche en réserve : réponds aux questions de fin de séance pour en gagner (un Dragon ou un Démon se coche en mode Jeu)'); return; }
       commit();
       return;
@@ -5431,7 +5431,7 @@ const A = {
   sesTable() {
     const rows = rankRows().filter((x) => x.day === TR.todayKey()).sort((a, b) => b.dRolls - a.dRolls);
     const cols = [['Jets', (x) => x.dRolls], ['Réussites', (x) => (x.dRolls ? `${Math.round(x.dOk / x.dRolls * 100)} %` : '—')], ['🐉', (x) => x.dDragons], ['👹', (x) => x.dDemons], ['Échecs', (x) => x.dFails],
-      ['Série', (x) => x.dBestRun], ['Forcés', (x) => x.dPushes], ['💥 max', (x) => x.dMaxDmg], ['Dégâts', (x) => x.dDmg], ['Critiques', (x) => x.dCrits], ['🧪', (x) => +x.dPotions || 0]];
+      ['Série', (x) => x.dBestRun], ['Forcés', (x) => x.dPushes], ['💥 max', (x) => x.dMaxDmg], ['Dégâts', (x) => x.dDmg], ['Critiques', (x) => x.dCrits], ['🧪', (x) => +x.dPotions || 0], ['📈', (x) => +x.dUps || 0]];
     openDialog({ title: '📊 Tableau de la séance', cls: 'wide gdetail', body: `<p class="small muted">Séance du jour (${fmtDate(Date.now())}) · « Série » : plus longue série d’échecs.</p>
       <div class="gd-table-wrap"><table class="gd-table"><thead><tr><th></th>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((x) => `<tr class="${x.me ? 'me' : ''}"><th>${esc(x.name)}${x.player ? `<small>${esc(x.player)}</small>` : ''}</th>${cols.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, actions: [closeBtn] });
@@ -5573,6 +5573,7 @@ const A = {
         if (!n) return;
         if (overcome) { c.notes = `${c.notes ? `${c.notes}\n` : ''}Faiblesse surmontée (${fmtDate(Date.now())}) : ${c.weakness}`; c.weakness = ''; }
         c.pendingMarks = (+c.pendingMarks || 0) + n;
+        c.marksDay = TR.todayKey(); // les coches de fin de séance appartiennent à cette séance
         logEntry(c, `Fin de séance : ${n} coche${n > 1 ? 's' : ''} à placer`, { type: 'marks', n });
         hold(TR.note(c, 'session'));
         if (ui.guest) { commit(); toast(`${n} coche${n > 1 ? 's' : ''} pour ${c.name} : son joueur les placera`); return; }
@@ -5616,13 +5617,14 @@ const A = {
       const roll = manualUps ? null : R.d(20);
       const up = willUp(s, roll);
       if (up) R.heroicUnlockedBy(c, s, s.value + 1).forEach((h) => opened.set(h.name, s.name));
-      const before = s.value;
+      const before = s.value; const day = s.markDay || c.marksDay || TR.todayKey();
       if (up) s.value += 1;
-      s.mark = false;
-      return { s, roll, up, before };
+      s.mark = false; delete s.markDay;
+      return { s, roll, up, before, day };
     });
     const ups = results.filter((r) => r.up);
-    hold(TR.note(c, 'advance', { ups: ups.length }));
+    const byDay = {}; for (const r of ups) byDay[r.day] = (byDay[r.day] || 0) + 1;
+    hold(TR.note(c, 'advance', { ups: ups.length, byDay }));
     const use = c.sessionUse || {}; c.sessionUse = {}; // nouvelle séance : les jets repartent de zéro
     logEntry(c, `Amélioration : ${ups.length ? ups.map((r) => `${r.s.name} ${r.before}→${r.s.value}`).join(', ') : 'aucune compétence améliorée'}`, { type: 'advance', prev, use });
     commit();
@@ -6017,7 +6019,7 @@ function adviceDialog() {
       { label: `${icon('star')} Placer le conseil`, primary: true, onClick: () => {
         if (!sel.size) return false;
         const chosen = a.list.filter((x) => sel.has(x.s.id));
-        for (const x of chosen) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; c.pendingMarks--; }
+        for (const x of chosen) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; x.s.markDay = c.marksDay || TR.todayKey(); c.pendingMarks--; }
         ui.tab = 'prog'; // reste sur Progrès : le bouton « Jets d'amélioration » est là
         commit();
         toast(`✦ ${chosen.map((x) => x.s.name).join(', ')}${c.pendingMarks ? ` · ${c.pendingMarks} coche${c.pendingMarks > 1 ? 's' : ''} en réserve` : ''} : lance les jets d’amélioration`);
