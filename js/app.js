@@ -518,6 +518,46 @@ function skillRow(c, s) {
 }
 
 // ---------- Combat ----------
+// ----- Potions et remèdes : ce qui, dans le sac, se boit ou s'utilise en combat -----
+// heal : potion de soins (dés lancés) · drink : autre potion · poison · remede (herbes, antidote…) · bandage
+function consumeKind(it) {
+  const n = `${it.name} ${it.notes || ''}`;
+  if (/bandage/i.test(it.name)) return 'bandage';
+  if (/poison|venin/i.test(it.name)) return 'poison';
+  if (/potion|élixir|elixir|philtre|fiole/i.test(it.name)) return /soin|guéri|vie\b|\d*D\d+/i.test(n) ? 'heal' : 'drink';
+  if (/décoction|herbe|remède|antidote|onguent|baume/i.test(it.name)) return 'remede';
+  return '';
+}
+// Dés de soin d'une potion : ceux écrits dans son nom ou sa note (« Potion de soins 4D6 »), sinon 2D6
+const healExpr = (it) => (`${it.name} ${it.notes || ''}`.match(/\b\d*D\d+(?:\s*\+\s*\d+)?/i)?.[0].replace(/\s+/g, '') || '2D6').toUpperCase();
+// Doses : « Bandages (10) » = 10 par lot ; sinon la quantité
+const packOf = (it) => +(it.name.match(/\((\d+)\)\s*$/)?.[1] || 0);
+const dosesOf = (it) => (it.doses != null ? +it.doses : packOf(it) > 1 ? packOf(it) * (+it.qty || 1) : +it.qty || 1);
+function useDose(c, it) {
+  if (packOf(it) > 1 || it.doses != null) {
+    it.doses = dosesOf(it) - 1;
+    it.qty = Math.max(0, Math.ceil(it.doses / (packOf(it) || 1)));
+    if (it.doses <= 0) c.items = c.items.filter((x) => x !== it);
+  } else if ((+it.qty || 1) > 1) it.qty = (+it.qty || 1) - 1;
+  else c.items = c.items.filter((x) => x !== it);
+}
+function potionsCard(c) {
+  const list = (c.items || []).map((it, i) => ({ it, i, kind: consumeKind(it) })).filter((x) => x.kind);
+  if (!list.length) return '';
+  const ICON = { heal: '🧪', drink: '🧪', poison: '☠️', remede: '🌿', bandage: '🩹' };
+  const BTN = { heal: 'Boire', drink: 'Boire', poison: 'Enduire l’arme', remede: 'Utiliser', bandage: 'Utiliser' };
+  const order = { heal: 0, drink: 1, remede: 2, bandage: 3, poison: 4 };
+  const rows = list.sort((a, b) => order[a.kind] - order[b.kind] || a.it.name.localeCompare(b.it.name, 'fr')).map(({ it, i, kind }) => {
+    const n = dosesOf(it);
+    const sub = kind === 'heal' ? `Soigne ${healExpr(it)} PV` : kind === 'poison' ? 'Sur ton arme : la cible touchée fait un jet de CON contre sa puissance' : L.GEAR.find((g) => g.name === it.name)?.desc || it.notes || '';
+    return `<div class="potion ${kind}"><span class="pot-ico">${ICON[kind]}</span>
+      <span class="pot-main"><b>${esc(it.name.replace(/\s*\((?:dose|\d+)\)\s*$/i, ''))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+      <span class="pot-n" title="Doses">×${n}</span>
+      <button class="btn small ${kind === 'heal' ? 'gold' : 'ghost'}" data-act="consume" data-i="${i}" ${kind === 'heal' && c.hp.cur >= R.maxHP(c) ? 'title="Tes PV sont déjà au maximum"' : ''}>${BTN[kind]}</button></div>`;
+  }).join('');
+  return `<section class="card potions"><h2>Potions et remèdes</h2>${rows}<p class="small muted hint">Pris dans ton sac : une dose de moins à chaque usage (annulable dans Progrès › Historique).</p></section>`;
+}
+
 function viewCombat(c) {
   const hpMax = R.maxHP(c); const wpMax = R.maxWP(c);
   const pool = (k, label, cur, max, cls) => `<section class="card pool ${cls}">
@@ -600,6 +640,7 @@ function viewCombat(c) {
     ${pool('hp', 'Points de vie', c.hp.cur, hpMax, 'hp')}
     ${pool('wp', 'Points de volonté', c.wp.cur, wpMax, 'wp')}
     ${death}
+    ${potionsCard(c)}
     <section class="card">
       <h2>Armes</h2>
       ${weapons}
@@ -2841,6 +2882,9 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
       </div>
       ${weapon && r?.success ? `<div class="dmg-opts">${opts().map((o, i) => `<button class="btn gold ${i ? 'small' : ''} ${o.crit ? 'crit' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
     </div>`;
+    // l'image des dés fait comme le bouton « Lancer » / « Nouveau jet » quand il est là
+    const mainBtn = dlg.querySelector('.dlg-actions [data-r="roll"], .dlg-actions [data-r="again"]');
+    dlg.querySelector('.roll-zone > .dice')?.classList.toggle('tap', !!mainBtn && !mainBtn.disabled);
     if (st.rolling) rollDice({ dice: st.res.dice.map((v) => ({ sides: 20, value: v })), nums: () => dlg.querySelectorAll('.dice.rolling .die b'), max: 20, ms: DICE_MS,
       finish: () => { st.rolling = false; if (st.then) { const go = st.then; st.then = null; go(); } draw(); },
       slots: () => dlg.querySelectorAll('.roll-zone > .dice .die'), keep: (imgs) => { st.photos = { res: st.res, imgs }; } });
@@ -2878,6 +2922,11 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     if (!ui.mjView) hold(TR.note(c, 'roll', { res: st.res, target, magic: skill?.kind === 'magie', sneak: boons.includes('attaque sournoise'), pushed: st.pushed }));
   };
   dlg.onclick = (e) => {
+    if (e.target.closest('.roll-zone > .dice.tap') && !st.rolling && !st.dmgRolling) {
+      const main = dlg.querySelector('.dlg-actions [data-r="roll"], .dlg-actions [data-r="again"]');
+      if (main && !main.disabled) main.click();
+      return;
+    }
     const b = e.target.closest('[data-r]');
     if (!b) return;
     const k = b.dataset.r;
@@ -5564,6 +5613,44 @@ const A = {
       ],
     });
   },
+  // Potions et remèdes (onglet Combat) : boire, enduire l'arme, utiliser
+  consume(el) {
+    // l'objet par sa place dans le sac (certains objets n'ont pas d'identifiant : on leur en donne un pour l'annulation)
+    const c = C(); const it = c.items[+el.dataset.i]; if (!it) return;
+    const kind = consumeKind(it); if (!kind) return;
+    it.id ||= R.uid();
+    const snap = { type: 'consume', item: JSON.parse(JSON.stringify(it)), at: c.items.indexOf(it), hp: null, death: null };
+    const name = it.name.replace(/\s*\((?:dose|\d+)\)\s*$/i, '');
+    const lib = L.GEAR.find((g) => g.name === it.name);
+    if (kind === 'heal') {
+      const expr = healExpr(it);
+      const apply = (total, res) => {
+        snap.hp = c.hp.cur; snap.death = { ...c.death };
+        const before = c.hp.cur; c.hp.cur = Math.min(R.maxHP(c), c.hp.cur + total);
+        if (c.hp.cur > 0) c.death = { succ: 0, fail: 0 };
+        useDose(c, it);
+        hold(TR.note(c, 'potion'));
+        logEntry(c, `${name} : +${c.hp.cur - before} PV${c.hp.cur - before < total ? ` (${total} tirés, PV au maximum)` : ''}`, snap);
+        commit();
+        const msg = `+${c.hp.cur - before} PV · ${c.hp.cur}/${R.maxHP(c)} PV`;
+        if (res) healRoll(`🧪 ${name}`, [{ label: 'PV', res }], msg); else toast(`🧪 ${name} : ${msg}`);
+      };
+      if (realDice()) {
+        openDialog({ title: `🧪 ${name}`, body: `<p>Lance <b>${esc(expr)}</b> : combien de PV ?</p>${F.num('v', 'PV récupérés', '', 'full', 'autofocus inputmode="numeric"')}`,
+          actions: [cancel, { label: 'Boire', primary: true, onClick: (f) => { const v = num(f.v.value); if (!v) { toast('Indique le résultat de tes dés'); return false; } setTimeout(() => apply(v)); } }] });
+      } else { const res = R.rollExpr(expr); apply(res.total, res); }
+      return;
+    }
+    useDose(c, it);
+    if (kind === 'drink') hold(TR.note(c, 'potion'));
+    logEntry(c, `${{ drink: 'Potion bue', poison: 'Arme enduite', remede: 'Utilisé', bandage: 'Bandage utilisé' }[kind]} : ${name}`, snap);
+    commit();
+    const tip = kind === 'poison' ? `☠️ ${name} sur ton arme : au prochain coup qui touche, la cible fait un jet de CON contre la puissance du poison.`
+      : kind === 'bandage' ? '🩹 Bandage utilisé : pas de désavantage à ce jet de Soins pour sauver une vie.'
+      : kind === 'drink' ? `🧪 ${name} bue${it.notes ? ` : ${it.notes}` : ''}`
+      : `🌿 ${name}${lib?.desc ? ` : ${lib.desc}` : ''}`;
+    toast(tip);
+  },
   undo() {
     const c = C(); const e = c.log.find((x) => x.undo && !x.undone);
     if (!e) return;
@@ -5578,6 +5665,12 @@ const A = {
       // Coches déjà placées : on les retire aussi
       let rest = u.n - left;
       for (const s of c.skills) { if (rest <= 0) break; if (s.mark === 'seance') { s.mark = false; rest--; } }
+    }
+    if (u.type === 'consume') {
+      // potion bue, poison, bandage… : l'objet revient tel qu'il était, et les PV aussi
+      const i = c.items.findIndex((x) => x.id === u.item.id);
+      if (i >= 0) c.items[i] = u.item; else c.items.splice(Math.min(u.at, c.items.length), 0, u.item);
+      if (u.hp != null) { c.hp.cur = u.hp; c.death = u.death; }
     }
     if (u.type === 'ability') {
       c.abilities = c.abilities.filter((a) => a.id !== u.id);
