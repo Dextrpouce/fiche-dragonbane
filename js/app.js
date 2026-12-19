@@ -3064,7 +3064,8 @@ function sessionCard() {
   const day = TR.todayKey();
   const rows = rankRows().filter((x) => x.day === day && TR.active(x));
   if (!rows.length) return '';
-  const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt], ti) => {
+  const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt, rotOnly], ti) => {
+    if (rotOnly) return '';
     const best = rows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
     return best ? `<button class="ses-title" data-act="sesDetail" data-t="${ti}" title="Voir tout le monde"><span class="ses-ico">${ic}</span><span class="ses-txt"><small>${lbl}</small><b>${esc(best.x.name)}</b><span>${esc(txt(best.x))}</span></span></button>` : '';
   }).filter(Boolean).join('');
