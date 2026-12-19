@@ -87,13 +87,13 @@ export function ensure(c) {
   const s = c.trophy.stats;
   const d = today();
   // Compteurs de la séance (du jour) : remis à zéro le premier jet du jour
-  if (s.day !== d) { archiveDay(s); s.day = d; s.dDragons = 0; s.dDemons = 0; s.dPushes = 0; s.dRolls = 0; s.dOk = 0; s.dFails = 0; s.dRun = 0; s.dBestRun = 0; s.dMaxDmg = 0; s.dDmg = 0; s.dCrits = 0; s.dPotions = 0; s.dUps = 0; s.dPresent = 0; s.dWeak = 0; }
+  if (s.day !== d) { archiveDay(s); s.day = d; s.dDragons = 0; s.dDemons = 0; s.dPushes = 0; s.dRolls = 0; s.dOk = 0; s.dFails = 0; s.dRun = 0; s.dBestRun = 0; s.dMaxDmg = 0; s.dDmg = 0; s.dCrits = 0; s.dPotions = 0; s.dUps = 0; s.dPresent = 0; s.dWeak = 0; s.dHurt = 0; s.dDown = 0; }
   return s;
 }
 // Les compteurs d'une séance (mêmes noms que dans les stats) ; l'historique garde les 120 dernières séances jouées
-// Une séance compte dès qu'il s'y est passé quelque chose (jet, dégâts, potion, amélioration)
-export const active = (x) => (+x.dRolls || 0) + (+x.dDmg || 0) + (+x.dPotions || 0) + (+x.dUps || 0) + (+x.dPresent || 0) + (+x.dWeak || 0) > 0;
-const DAY_KEYS = ['dRolls', 'dOk', 'dFails', 'dDragons', 'dDemons', 'dPushes', 'dMaxDmg', 'dDmg', 'dCrits', 'dBestRun', 'dPotions', 'dUps', 'dPresent', 'dWeak'];
+// Une séance compte dès qu'il s'y est passé quelque chose (jet, dégâts, potion, amélioration, blessure)
+export const active = (x) => (+x.dRolls || 0) + (+x.dDmg || 0) + (+x.dPotions || 0) + (+x.dUps || 0) + (+x.dPresent || 0) + (+x.dWeak || 0) + (+x.dHurt || 0) > 0;
+const DAY_KEYS = ['dRolls', 'dOk', 'dFails', 'dDragons', 'dDemons', 'dPushes', 'dMaxDmg', 'dDmg', 'dCrits', 'dBestRun', 'dPotions', 'dUps', 'dPresent', 'dWeak', 'dHurt', 'dDown'];
 const dayOf = (s) => Object.fromEntries(DAY_KEYS.map((k) => [k, +s[k] || 0]));
 function archiveDay(s) {
   if (!s.day || !active(s)) return;
@@ -144,6 +144,11 @@ export function note(c, kind, e = {}) {
       else { s.days ??= {}; s.days[d] ??= Object.fromEntries(DAY_KEYS.map((k) => [k, 0])); s.days[d].dUps = (+s.days[d].dUps || 0) + n; }
     }
   }
+  if (kind === 'hurt') {
+    // e : { lost (PV perdus), down (vient de tomber à 0 PV) }
+    inc(s, 'dHurt', +e.lost || 0);
+    if (e.down) { inc(s, 'downs'); inc(s, 'dDown'); }
+  }
   if (kind === 'revived') inc(s, 'revived');
   if (kind === 'rest') inc(s, 'rests');
   if (kind === 'potion') { inc(s, 'potions'); inc(s, 'dPotions'); }
@@ -183,7 +188,7 @@ export function summary(c) {
     // la séance (le jour) : pour le classement de la séance
     days: { ...(s.days || {}), ...(s.day && active(s) ? { [s.day]: dayOf(s) } : {}) },
     day: s.day || '', dRolls: +s.dRolls || 0, dOk: +s.dOk || 0, dFails: +s.dFails || 0, dDragons: +s.dDragons || 0, dDemons: +s.dDemons || 0,
-    dPushes: +s.dPushes || 0, dMaxDmg: +s.dMaxDmg || 0, dDmg: +s.dDmg || 0, dCrits: +s.dCrits || 0, dBestRun: +s.dBestRun || 0, dPotions: +s.dPotions || 0, dUps: +s.dUps || 0, dPresent: +s.dPresent || 0, dWeak: +s.dWeak || 0,
+    dPushes: +s.dPushes || 0, dMaxDmg: +s.dMaxDmg || 0, dDmg: +s.dDmg || 0, dCrits: +s.dCrits || 0, dBestRun: +s.dBestRun || 0, dPotions: +s.dPotions || 0, dUps: +s.dUps || 0, dPresent: +s.dPresent || 0, dWeak: +s.dWeak || 0, dHurt: +s.dHurt || 0, dDown: +s.dDown || 0,
   };
 }
 export const todayKey = today;
@@ -201,6 +206,8 @@ export const SESSION_TITLES = [
   ['🎲', 'Le moulin à dés', (x) => x.dRolls, (x) => `${x.dRolls} jets`],
   ['🧪', 'Le plus assoiffé', (x) => +x.dPotions || 0, (x) => `${x.dPotions} potion${x.dPotions > 1 ? 's' : ''} bue${x.dPotions > 1 ? 's' : ''}`],
   ['🎓', 'Le plus studieux', (x) => +x.dUps || 0, (x) => `${x.dUps} amélioration${x.dUps > 1 ? 's' : ''}`],
+  ['🤕', 'Le plus blessé', (x) => +x.dHurt || 0, (x) => `${x.dHurt} PV perdu${x.dHurt > 1 ? 's' : ''}`],
+  ['🛌', 'Le plus à terre', (x) => (x.dDown ? x.dDown + (+x.dHurt || 0) * 0.001 : 0), (x) => `${x.dDown} fois à 0 PV`],
   // Cases de fin de séance (oui ou non) : seulement pour les trophées tournants, pas dans « Séance du jour »
   ['🕯️', 'Le plus présent', (x) => +x.dPresent || 0, () => 'présent', true],
   ['🍷', 'Le plus faible', (x) => +x.dWeak || 0, () => 'a cédé à sa faiblesse', true],
@@ -212,6 +219,7 @@ export const SESSION_TITLES = [
 export const ROTATING = [
   ['🍀', 'Trèfle d’or'], ['🐈‍⬛', 'Chat noir'], ['🪓', 'Hache du gros bill'], ['🩸', 'Tablier du boucher'], ['👑', 'Couronne du critique'],
   ['🦅', 'Œil de faucon'], ['⛓️', 'Boulet d’or'], ['🪖', 'Casque cabossé'], ['🏺', 'Gobelet des dés'], ['🍺', 'Chope du soiffard'], ['📜', 'Parchemin du sage'],
+  ['🩹', 'Bandage d’or'], ['⚰️', 'Cercueil en sursis'],
   ['🕯️', 'Chandelier de l’assidu'], ['🍷', 'Coupe du tentateur'],
 ];
 // rows : [{ cid, name, days: { 'AAAA-MM-JJ': { dRolls, … } } }] → par titre : { holder, wins: { cid: n } }
