@@ -332,7 +332,7 @@ function topbar(c) {
   const sub = [R.kinName(c), R.profName(c), R.AGE[c.age]?.name, !ui.mjView && !ui.guest && outfitBadge(c)].filter(Boolean).join(' · ');
   return `<header class="topbar">
     <button class="who" data-act="characters" aria-label="Changer de personnage">
-      ${c.portrait ? `<span class="crest photo" style="background-image:url('${c.portrait}')"></span>` : `<span class="crest">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>`}
+      ${c.portrait ? `<span class="crest photo" style="background-image:url('${rosterThumb(c) || c.portrait}')"></span>` : `<span class="crest">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span>`}
       <span class="who-txt"><div class="who-name">${esc(c.name || 'Sans nom')}</div><div class="who-sub">${esc(sub || 'Touche pour gérer tes personnages')}</div></span>
     </button>
     <button class="mode-toggle mode-${ui.mode}" data-act="modeMenu" aria-label="Mode : ${MODES[ui.mode].label}">${icon(MODES[ui.mode].icon)}<span>${MODES[ui.mode].label}</span></button>
@@ -376,8 +376,17 @@ function readPortrait(file, maxW = 600, maxH = 800, maxLen = 270000) {
     img.src = url;
   });
 }
-// Vignette carrée (128 px, JPEG léger) pour la liste des personnages du groupe : elle va dans le document du groupe
-function shrinkImage(src, revoke = false, size = 128) {
+// Cadrage de la miniature d'un portrait : carré centré en (x, y) (fractions de la largeur et de la hauteur),
+// de côté s (fraction du petit côté). Par défaut on vise la tête : le haut d'un portrait en hauteur, en zoomant.
+const autoCrop = (w, h) => (h > w ? { x: 0.5, y: 0.28, s: 0.62 } : { x: 0.5, y: 0.42, s: 0.8 });
+function cropBox(w, h, crop) {
+  const k = crop || autoCrop(w, h);
+  const side = Math.max(8, Math.min(w, h) * clamp(+k.s || 1, 0.15, 1));
+  return { sx: clamp(k.x * w - side / 2, 0, w - side), sy: clamp(k.y * h - side / 2, 0, h - side), side };
+}
+// Vignette carrée (128 px, JPEG léger) pour la liste des personnages du groupe : elle va dans le document du groupe.
+// crop : cadrage du portrait ('auto' = sur la tête) ; sans crop, le plus grand carré (images des PNJ)
+function shrinkImage(src, revoke = false, size = 128, crop) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -386,8 +395,13 @@ function shrinkImage(src, revoke = false, size = 128) {
       const cv = document.createElement('canvas'); cv.width = cv.height = size;
       const g = cv.getContext('2d');
       g.fillStyle = '#f3e6c8'; g.fillRect(0, 0, size, size);
-      // Recadrage centré (un peu vers le haut pour un portrait en hauteur : le visage)
-      g.drawImage(img, (img.width - s) / 2, img.height > img.width ? (img.height - s) * 0.2 : (img.height - s) / 2, s, s, 0, 0, size, size);
+      if (crop) {
+        const b = cropBox(img.width, img.height, crop === 'auto' ? null : crop);
+        g.drawImage(img, b.sx, b.sy, b.side, b.side, 0, 0, size, size);
+      } else {
+        // Recadrage centré (un peu vers le haut pour un portrait en hauteur : le visage)
+        g.drawImage(img, (img.width - s) / 2, img.height > img.width ? (img.height - s) * 0.2 : (img.height - s) / 2, s, s, 0, 0, size, size);
+      }
       resolve(cv.toDataURL('image/jpeg', 0.72));
     };
     img.onerror = () => { if (revoke) URL.revokeObjectURL(src); reject(new Error('Image illisible')); };
@@ -407,7 +421,54 @@ function chooseImage(camera, onFile) {
 function pickPortrait(camera = false) {
   const c = C(); if (!c) return;
   chooseImage(camera, async (f) => {
-    try { c.portrait = await readPortrait(f); commit(); toast('Portrait ajouté'); } catch (e) { toast(e.message || 'Image illisible'); }
+    try { c.portrait = await readPortrait(f); delete c.portraitCrop; commit(); toast('Portrait ajouté'); cropDialog(c); } catch (e) { toast(e.message || 'Image illisible'); }
+  });
+}
+// Cadrer la miniature : on fait glisser le cadre sur la tête (ou on touche l'endroit), la réglette règle sa taille
+function cropDialog(c) {
+  if (!c?.portrait) return;
+  let k = null; let auto = !c.portraitCrop; let w = 0; let h = 0; let draw = () => {};
+  const P = 72; // taille de l'aperçu
+  openDialog({
+    title: 'Cadrer la miniature',
+    cls: 'crop-dlg',
+    body: `<p class="small muted">Fais glisser le cadre sur la tête de ton personnage, puis règle sa taille. La miniature sert dans le groupe, le classement et la course aux trophées.</p>
+      <div class="crop-wrap">
+        <div class="crop-stage"><img src="${c.portrait}" alt="Portrait de ${esc(c.name || 'ton personnage')}" draggable="false"><span class="crop-box"></span></div>
+        <div class="crop-prev"><span class="crest photo crop-crest"></span><small class="muted">Aperçu</small></div>
+      </div>
+      <label class="crop-zoom"><span>Taille du cadre</span><input type="range" name="s" min="15" max="100" step="1" aria-label="Taille du cadre"></label>`,
+    actions: [
+      { label: 'Automatique', cls: 'ghost', onClick: () => { k = autoCrop(w, h); auto = true; draw(); return false; } },
+      'spacer', cancel,
+      { label: 'Enregistrer', primary: true, onClick: () => {
+        if (!w) return;
+        if (auto) delete c.portraitCrop;
+        else c.portraitCrop = { x: +k.x.toFixed(3), y: +k.y.toFixed(3), s: +k.s.toFixed(3) };
+        commit(); toast('Miniature cadrée');
+      } },
+    ],
+    onOpen(form) {
+      const img = form.querySelector('.crop-stage img'); const box = form.querySelector('.crop-box');
+      const prev = form.querySelector('.crop-crest'); const range = form.querySelector('[name=s]');
+      prev.style.backgroundImage = `url('${c.portrait}')`;
+      draw = () => {
+        const b = cropBox(w, h, k);
+        k = { x: (b.sx + b.side / 2) / w, y: (b.sy + b.side / 2) / h, s: b.side / Math.min(w, h) }; // reste dans l'image
+        const r = img.clientWidth / w;
+        Object.assign(box.style, { left: `${b.sx * r}px`, top: `${b.sy * r}px`, width: `${b.side * r}px`, height: `${b.side * r}px` });
+        const z = P / b.side;
+        Object.assign(prev.style, { backgroundSize: `${w * z}px ${h * z}px`, backgroundPosition: `${-b.sx * z}px ${-b.sy * z}px` });
+        range.value = Math.round(k.s * 100);
+      };
+      const ready = () => { w = img.naturalWidth; h = img.naturalHeight; k = c.portraitCrop ? { ...c.portraitCrop } : autoCrop(w, h); draw(); };
+      if (img.complete && img.naturalWidth) ready(); else img.onload = ready;
+      const stage = form.querySelector('.crop-stage');
+      const moveTo = (e) => { const rc = img.getBoundingClientRect(); k = { ...k, x: (e.clientX - rc.left) / rc.width, y: (e.clientY - rc.top) / rc.height }; auto = false; draw(); };
+      stage.onpointerdown = (e) => { if (!w) return; e.preventDefault(); stage.setPointerCapture(e.pointerId); moveTo(e); };
+      stage.onpointermove = (e) => { if (stage.hasPointerCapture(e.pointerId)) moveTo(e); };
+      range.oninput = () => { if (!w) return; k = { ...k, s: range.value / 100 }; auto = false; draw(); };
+    },
   });
 }
 function portraitCard(c) {
@@ -1721,7 +1782,7 @@ function mjCard(ch, player, owner) {
   const weapons = (ch.weapons || []).filter((w) => w.name);
   return `<article class="card mj-card ${ch.hp.cur <= 0 ? 'down' : ''}">
     <div class="mj-head">
-      ${ch.portrait ? `<span class="crest photo" style="background-image:url('${ch.portrait}')"></span>` : `<span class="crest">${esc((ch.name || '?').charAt(0).toUpperCase())}</span>`}
+      ${ch.portrait ? `<span class="crest photo" style="background-image:url('${rosterThumb(ch) || ch.portrait}')"></span>` : `<span class="crest">${esc((ch.name || '?').charAt(0).toUpperCase())}</span>`}
       <span class="mj-name"><b>${esc(ch.name || 'Sans nom')}</b><small>${esc([R.kinName(ch), R.profName(ch)].filter(Boolean).join(' · '))} · joueur : ${esc(player)}</small></span>
     </div>
     <div class="mj-pools">
@@ -3903,13 +3964,14 @@ const giveField = (c) => (C()?.stub || ui.guest || ui.mjView ? '' : (() => { con
 const rosterThumbs = new Map();
 function rosterThumb(ch) {
   if (!ch.portrait) return '';
-  const key = `${ch.portrait.length}:${ch.portrait.slice(-48)}`;
+  const crop = ch.portraitCrop || 'auto';
+  const key = `${ch.portrait.length}:${ch.portrait.slice(-48)}:${JSON.stringify(crop)}`;
   if (rosterThumbs.has(key)) return rosterThumbs.get(key);
   rosterThumbs.set(key, null);
-  shrinkImage(ch.portrait).then((t) => {
+  shrinkImage(ch.portrait, false, 128, crop).then((t) => {
     rosterThumbs.set(key, t); publishRoster();
-    // La course aux trophées montre aussi la vignette (même sans groupe partagé)
-    if (ui.tab === 'groupe' && !dlg.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
+    // Blasons et course aux trophées montrent aussi la vignette (même sans groupe partagé)
+    if (!dlg.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
   }).catch(() => rosterThumbs.set(key, ''));
   return null;
 }
@@ -5151,7 +5213,8 @@ const A = {
       cls: 'portrait-dlg',
       body: `<img class="portrait-full" src="${c.portrait}" alt="Portrait de ${esc(c.name || 'ton personnage')}">`,
       actions: [
-        { label: icon('trash'), cls: 'ghost', onClick: () => { setTimeout(() => confirmDialog('Retirer le portrait', 'Retirer l’image de ce personnage ?', 'Retirer', () => { delete c.portrait; commit(); })); } },
+        { label: icon('trash'), cls: 'ghost', onClick: () => { setTimeout(() => confirmDialog('Retirer le portrait', 'Retirer l’image de ce personnage ?', 'Retirer', () => { delete c.portrait; delete c.portraitCrop; commit(); })); } },
+        { label: 'Cadrer la miniature', cls: 'ghost', onClick: () => { setTimeout(() => cropDialog(c)); } },
         'spacer', closeBtn,
         ...(canCamera() ? [{ label: `${icon('camera')} Photo`, cls: 'ghost', onClick: () => { pickPortrait(true); } }] : []),
         { label: 'Changer l’image', primary: true, onClick: () => { pickPortrait(); } },
