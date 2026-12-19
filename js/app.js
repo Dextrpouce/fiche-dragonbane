@@ -5301,7 +5301,7 @@ const A = {
         c.pendingMarks = (+c.pendingMarks || 0) + n;
         logEntry(c, `Fin de séance : ${n} coche${n > 1 ? 's' : ''} à placer`, { type: 'marks', n });
         if (ui.guest) { commit(); toast(`${n} coche${n > 1 ? 's' : ''} pour ${c.name} : son joueur les placera`); return; }
-        ui.mode = 'prog'; ui.tab = 'fiche';
+        ui.tab = 'prog';
         commit();
         setTimeout(() => adviceDialog());
       } }],
@@ -5692,15 +5692,15 @@ function adviceDialog() {
         update(form);
       };
     },
-    actions: [{ label: 'Fermer', cls: 'ghost', onClick: () => { toast(`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences, ou rouvre le conseil`); } },
+    actions: [{ label: 'Fermer', cls: 'ghost', onClick: () => { ui.mode = 'prog'; ui.tab = 'fiche'; render(); toast( /* placer les coches à la main : dans la Fiche, en mode Progression */`${n} coche${n > 1 ? 's' : ''} à placer : touche les compétences, ou rouvre le conseil`); } },
       { label: 'Priorités', cls: 'ghost', onClick: () => { setTimeout(() => pathsDialog(adviceDialog)); } }, 'spacer',
       { label: `${icon('star')} Placer le conseil`, primary: true, onClick: () => {
         if (!sel.size) return false;
         const chosen = a.list.filter((x) => sel.has(x.s.id));
         for (const x of chosen) { if (c.pendingMarks <= 0) break; x.s.mark = 'seance'; c.pendingMarks--; }
-        ui.mode = 'prog'; ui.tab = 'fiche';
+        ui.tab = 'prog'; // reste sur Progrès : le bouton « Jets d'amélioration » est là
         commit();
-        toast(`✦ ${chosen.map((x) => x.s.name).join(', ')}${c.pendingMarks ? ` · ${c.pendingMarks} coche${c.pendingMarks > 1 ? 's' : ''} en réserve` : ''} : tu peux encore déplacer une coche, puis lance les jets`);
+        toast(`✦ ${chosen.map((x) => x.s.name).join(', ')}${c.pendingMarks ? ` · ${c.pendingMarks} coche${c.pendingMarks > 1 ? 's' : ''} en réserve` : ''} : lance les jets d’amélioration`);
       } }],
   });
 }
@@ -5757,7 +5757,7 @@ function remindMarks() {
     title: 'Points à dépenser',
     body: `<p><b>${esc(c.name)}</b> a ${parts.join(' et ')}.</p><p class="small muted">${pend ? 'Place les coches en mode Progression (touche les compétences dans la Fiche), puis lance les jets.' : 'D20 supérieur au niveau de la compétence = +1.'}</p>`,
     actions: [{ label: 'Plus tard', cls: 'ghost', onClick: () => {} }, 'spacer',
-      pend ? { label: `${icon('star')} Placer les coches`, primary: true, onClick: () => { ui.mode = 'prog'; ui.tab = 'fiche'; setTimeout(() => { render(); adviceDialog(); }); } }
+      pend ? { label: `${icon('star')} Placer les coches`, primary: true, onClick: () => { ui.tab = 'prog'; setTimeout(() => { render(); adviceDialog(); }); } }
         : { label: `${icon('d20')} Jets d’amélioration`, primary: true, onClick: () => { setTimeout(() => A.advanceRolls()); } }],
   });
 }
