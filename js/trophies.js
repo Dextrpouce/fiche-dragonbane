@@ -72,8 +72,17 @@ export function ensure(c) {
   c.trophy.stats ??= {}; c.trophy.got ??= {};
   const s = c.trophy.stats;
   const d = today();
-  if (s.day !== d) { s.day = d; s.dDragons = 0; s.dDemons = 0; s.dPushes = 0; }
+  // Compteurs de la séance (du jour) : remis à zéro le premier jet du jour
+  if (s.day !== d) { archiveDay(s); s.day = d; s.dDragons = 0; s.dDemons = 0; s.dPushes = 0; s.dRolls = 0; s.dOk = 0; s.dFails = 0; s.dRun = 0; s.dBestRun = 0; s.dMaxDmg = 0; s.dDmg = 0; s.dCrits = 0; }
   return s;
+}
+// Les compteurs d'une séance (mêmes noms que dans les stats) ; l'historique garde les 120 dernières séances jouées
+const DAY_KEYS = ['dRolls', 'dOk', 'dFails', 'dDragons', 'dDemons', 'dPushes', 'dMaxDmg', 'dDmg', 'dCrits', 'dBestRun'];
+const dayOf = (s) => Object.fromEntries(DAY_KEYS.map((k) => [k, +s[k] || 0]));
+function archiveDay(s) {
+  if (!s.day || !((+s.dRolls || 0) + (+s.dDmg || 0))) return;
+  s.days ??= {}; s.days[s.day] = dayOf(s);
+  const keys = Object.keys(s.days).sort(); while (keys.length > 120) delete s.days[keys.shift()];
 }
 const inc = (s, k, n = 1) => { s[k] = (+s[k] || 0) + n; return s[k]; };
 const best = (s, k, v) => { if (v > (+s[k] || 0)) s[k] = v; };
@@ -85,7 +94,7 @@ export function note(c, kind, e = {}) {
   if (kind === 'roll') {
     // e : { res (R.rollD20 ou résultat de vrais dés), target, magic, sneak, pushed }
     const r = e.res;
-    inc(s, 'rolls');
+    inc(s, 'rolls'); inc(s, 'dRolls');
     if (e.magic) inc(s, 'spells');
     if (r.dragon) {
       inc(s, 'dragons'); best(s, 'bestDayDragons', inc(s, 'dDragons'));
@@ -95,8 +104,8 @@ export function note(c, kind, e = {}) {
     }
     if (r.demon) { inc(s, 'demons'); best(s, 'bestDayDemons', inc(s, 'dDemons')); if (e.magic) s.magicDemon = true; }
     s.last = r.dragon ? 'dragon' : r.demon ? 'demon' : r.success ? 'ok' : 'ko';
-    if (r.success) { s.fails = 0; if (+e.target <= 3 && !r.dragon) s.longShot = true; if (e.pushed) inc(s, 'pushedOk'); } else {
-      best(s, 'bestFails', inc(s, 'fails'));
+    if (r.success) { s.fails = 0; s.dRun = 0; inc(s, 'dOk'); if (+e.target <= 3 && !r.dragon) s.longShot = true; if (e.pushed) inc(s, 'pushedOk'); } else {
+      best(s, 'bestFails', inc(s, 'fails')); inc(s, 'dFails'); best(s, 'dBestRun', inc(s, 'dRun'));
       if (+e.target >= 18) s.bigFail = true;
       if (r.net > 0 && !r.demon && (r.dice || []).length > 1 && r.dice.every((v) => v > +e.target)) s.boonWaste = true;
     }
@@ -104,9 +113,9 @@ export function note(c, kind, e = {}) {
   if (kind === 'push') best(s, 'bestDayPushes', inc(s, 'dPushes'));
   if (kind === 'dmg') {
     // e : { res (R.rollExpr), crit }
-    best(s, 'maxDmg', +e.res?.total || 0);
+    best(s, 'maxDmg', +e.res?.total || 0); best(s, 'dMaxDmg', +e.res?.total || 0); inc(s, 'dDmg', +e.res?.total || 0);
     if (e.crit) {
-      inc(s, 'crits');
+      inc(s, 'crits'); inc(s, 'dCrits');
       const dice = e.res?.dice || [];
       if (dice.length >= 2 && dice.every((d) => d.v === d.f)) s.critMax = true;
     }
@@ -138,5 +147,46 @@ export function summary(c) {
   return {
     name: c.name || '', points: points(c), count: count(c), got: Object.keys(c?.trophy?.got || {}).filter((id) => BY_ID[id]),
     dragons: +s.dragons || 0, demons: +s.demons || 0, rolls: +s.rolls || 0, maxDmg: +s.maxDmg || 0, ups: +s.ups || 0,
+    // la séance (le jour) : pour le classement de la séance
+    days: { ...(s.days || {}), ...(s.day && (+s.dRolls || 0) + (+s.dDmg || 0) ? { [s.day]: dayOf(s) } : {}) },
+    day: s.day || '', dRolls: +s.dRolls || 0, dOk: +s.dOk || 0, dFails: +s.dFails || 0, dDragons: +s.dDragons || 0, dDemons: +s.dDemons || 0,
+    dPushes: +s.dPushes || 0, dMaxDmg: +s.dMaxDmg || 0, dDmg: +s.dDmg || 0, dCrits: +s.dCrits || 0, dBestRun: +s.dBestRun || 0,
   };
+}
+export const todayKey = today;
+
+// Titres de la séance : [icône, titre, valeur(x) (0 = pas de titre), texte de la valeur]
+export const SESSION_TITLES = [
+  ['🍀', 'Le plus chanceux', (x) => x.dDragons * 3 + x.dOk * 0.01, (x) => `${x.dDragons} Dragon${x.dDragons > 1 ? 's' : ''}`],
+  ['🐈‍⬛', 'Le pire malchanceux', (x) => x.dDemons * 3 + x.dFails * 0.5, (x) => [x.dDemons ? `${x.dDemons} Démon${x.dDemons > 1 ? 's' : ''}` : '', `${x.dFails} échec${x.dFails > 1 ? 's' : ''}`].filter(Boolean).join(', ')],
+  ['🪓', 'Le gros bill', (x) => x.dMaxDmg, (x) => `${x.dMaxDmg} dégâts d’un coup`],
+  ['🩸', 'Le boucher', (x) => x.dDmg, (x) => `${x.dDmg} dégâts en tout`],
+  ['💥', 'Le roi du critique', (x) => x.dCrits, (x) => `${x.dCrits} critique${x.dCrits > 1 ? 's' : ''}`],
+  ['🎯', 'La main sûre', (x) => (x.dRolls >= 5 ? x.dOk / x.dRolls + x.dRolls * 0.0001 : 0), (x) => `${Math.round(x.dOk / x.dRolls * 100)} % de réussites`],
+  ['🧱', 'L’abonné aux échecs', (x) => (x.dBestRun >= 3 ? x.dBestRun : 0), (x) => `${x.dBestRun} échecs d’affilée`],
+  ['😵', 'Le casse-cou', (x) => x.dPushes, (x) => `${x.dPushes} jet${x.dPushes > 1 ? 's' : ''} forcé${x.dPushes > 1 ? 's' : ''}`],
+  ['🎲', 'Le moulin à dés', (x) => x.dRolls, (x) => `${x.dRolls} jets`],
+];
+
+// Trophées tournants : un par titre de séance. Il revient au personnage qui a gagné ce titre le plus de séances ;
+// il change de mains dès qu'un autre le dépasse (à égalité, le détenteur le garde). Chaque appli fait le même calcul
+// à partir de l'historique des séances que chaque personnage publie (summary().days).
+export const ROTATING = [
+  ['🍀', 'Trèfle d’or'], ['🐈‍⬛', 'Chat noir'], ['🪓', 'Hache du gros bill'], ['🩸', 'Tablier du boucher'], ['👑', 'Couronne du critique'],
+  ['🦅', 'Œil de faucon'], ['⛓️', 'Boulet d’or'], ['🪖', 'Casque cabossé'], ['🏺', 'Gobelet des dés'],
+];
+// rows : [{ cid, name, days: { 'AAAA-MM-JJ': { dRolls, … } } }] → par titre : { holder, wins: { cid: n } }
+export function rotating(rows) {
+  const days = [...new Set(rows.flatMap((x) => Object.keys(x.days || {})))].sort();
+  return SESSION_TITLES.map(([, , val], ti) => {
+    const wins = {}; let holder = null;
+    for (const d of days) {
+      const scored = rows.map((x) => ({ cid: x.cid, v: x.days?.[d] ? val(x.days[d]) : 0 })).filter((o) => o.v > 0);
+      if (!scored.length) continue;
+      const top = Math.max(...scored.map((o) => o.v));
+      scored.filter((o) => o.v === top).forEach((o) => { wins[o.cid] = (wins[o.cid] || 0) + 1; }); // ex æquo : chacun gagne
+      for (const [cid, n] of Object.entries(wins)) if (!holder || (cid !== holder && n > (wins[holder] || 0))) holder = cid;
+    }
+    return { ti, holder, wins };
+  });
 }

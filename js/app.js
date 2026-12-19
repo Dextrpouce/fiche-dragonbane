@@ -164,6 +164,8 @@ function openDialog({ title, body, actions = [], onOpen, cls = '' }) {
   onOpen?.(form);
 }
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+// Sections repliables qui gardent leur état (comptes, classement…) : <details data-keep="clé localStorage">
+document.addEventListener('toggle', (e) => { const k = e.target?.dataset?.keep; if (k) localStorage.setItem(k, e.target.open ? '1' : '0'); }, true);
 const cancel = { label: 'Annuler', cls: 'ghost' };
 const closeBtn = { label: 'Fermer', cls: 'ghost' };
 
@@ -702,6 +704,17 @@ const pullers = (g, v) => v.pulledBy.map((id) => g.carriers.find((k) => k.id ===
 const attachedTo = (g, a) => g.carriers.find((v) => v.pulledBy.includes(a.id));
 const fmtWhen = (t) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+// Groupe partagé : une ligne en haut de l'onglet (nom, synchro) ; joueurs et réglages tout en bas
+function groupBanner() {
+  const sh = group.shared; const err = group.error; const pend = group.pending;
+  const n = Object.keys(sh.members || {}).length;
+  const sync = pend ? `<span class="g-sync ${err ? 'bad' : 'wait'}">⏳ ${pend} en attente</span>` : err ? `<span class="g-sync bad">⚠ ${esc(err)}</span>` : '<span class="g-sync good">✓ À jour</span>';
+  return `<section class="card span-all g-banner">
+    <span class="share-name"><b>${esc(sh.name)}</b><small>Groupe partagé · ${n} joueur${n > 1 ? 's' : ''}${sh.mjName ? ` · 👑 ${esc(sh.mjName)}` : ''}</small></span>
+    ${sync}
+    <button class="btn small ghost" data-act="gShareGo">${icon('users')} Joueurs et réglages</button>
+  </section>`;
+}
 function shareCard() {
   const sh = group.shared;
   if (!sh) {
@@ -717,7 +730,7 @@ function shareCard() {
   const status = pend ? `<p class="small ${err ? 'bad' : 'muted'}">⏳ ${pend} modification${pend > 1 ? 's' : ''} en attente d’envoi${err ? ` : ${esc(err)}` : ''}</p>`
     : err ? `<p class="small bad">${esc(err)}</p>` : '<p class="small good">À jour : tout le groupe voit la même chose.</p>';
   const inviteMJ = isAdmin() ? `<button class="btn small ghost" data-act="mjCode"><span class="ico-gold">${icon('crownPlus')}</span> Inviter MJ</button>` : '';
-  return `<section class="card span-all share">
+  return `<section class="card span-all share" id="g-share">
     <div class="share-head"><span class="share-name"><b>${esc(sh.name)}</b><small>Groupe partagé</small></span></div>
     ${status}
     ${C()?.stub && !isMJ() ? `<p class="small">Tu es dans ce groupe <b>sans personnage</b>.<button class="btn small" data-act="gNewHere">${icon('plus')} Créer mon personnage dans ce groupe</button></p>` : ''}
@@ -764,7 +777,7 @@ function viewGroupe(c) {
     const items = k.items.map((it) => `<button class="list-item" data-act="gItem" data-k="${k.id}" data-id="${it.id}">
         <span class="badge soft" title="Encombrement">${+((+it.weight || 0) * (+it.qty || 1)).toFixed(2)}</span>
         <span class="li-main"><div class="li-title">${esc(it.name)}${+it.qty > 1 ? ` <span class="muted">×${it.qty}</span>` : ''}${gearTag(it)}${it.sell ? ` <span class="tag sell">à vendre${+it.value ? ` · ${fmtMoney(+it.value * (+it.qty || 1))}` : ''}</span>` : ''}</div>${it.notes || it.gear || magicOf(it) ? `<div class="li-sub">${esc([it.gear && gearSummary(it.gear), magicSummary(magicOf(it)), it.notes].filter(Boolean).join(' · '))}</div>` : ''}</span>
-      </button>`).join('') || '<div class="empty">Rien pour l’instant.</div>';
+      </button>`).join('') || '<p class="small muted carrier-empty">Rien pour l’instant.</p>';
     let rig = '';
     if (t.animal) {
       const att = attachedTo(g, k);
@@ -785,33 +798,29 @@ function viewGroupe(c) {
     const sub = isPerso(k) ? [k.role, k.player ? `joué par ${k.player}` : ''].filter(Boolean).join(' · ') || 'Personnage sans fiche' : `${t.name}${t.people ? ` · ${t.people} passagers` : ''}`;
     return `<section class="card carrier${isPerso(k) ? ' perso' : ''}">
       <div class="carrier-head"><span class="carrier-ico">${carrierIcon(k)}</span><span class="carrier-name"><b>${esc(k.name)}</b><small>${esc(sub)}</small></span>
+        <span class="carrier-load ${load > cap ? 'over' : ''}" title="Encombrement"><b>${+load.toFixed(2)}</b>/${cap}</span>
         <button class="icon-btn small" data-act="gEditCarrier" data-k="${k.id}" aria-label="Modifier">${icon('edit')}</button></div>
-      ${k.notes ? `<p class="small muted carrier-notes">${esc(k.notes)}</p>` : ''}
-      <div class="enc ${load > cap ? 'over' : ''}"><b>${+load.toFixed(2)}</b> / ${cap}</div>
       <div class="bar"><i style="width:${cap ? clamp(load / cap * 100, 0, 100) : 0}%"></i></div>
       ${load > cap ? '<p class="small bad">Surchargé !</p>' : ''}
+      ${k.notes ? `<p class="small muted carrier-notes">${esc(k.notes)}</p>` : ''}
       ${rig}
-      <h3>${isPerso(k) ? 'Matériel' : 'Chargement'}</h3>
-      ${items}
-      <form class="quick-add" data-form="gItem" data-k="${k.id}"><input name="item" placeholder="Ajouter (ex. Tente, Rations ×4…)"><button class="btn small" type="submit">${icon('plus')}</button></form>
-      <div class="add-row"><button class="btn ghost small" data-act="gAddItem" data-k="${k.id}">${icon('bag')} Choisir dans la liste de matériel</button></div>
+      <div class="carrier-items">${items}</div>
+      <form class="quick-add" data-form="gItem" data-k="${k.id}"><input name="item" placeholder="Ajouter (ex. Tente, Rations ×4…)"><button class="btn small" type="submit" aria-label="Ajouter">${icon('plus')}</button><button class="btn small ghost" type="button" data-act="gAddItem" data-k="${k.id}" title="Choisir dans la liste de matériel" aria-label="Choisir dans la liste de matériel">${icon('bag')}</button></form>
     </section>`;
   }
 
+  // Ordre selon l'usage : bandeau du groupe, caisse, montures et coffres (en partie), au marché, classement, puis réglages
   return `<div class="grid two groupe">
-    <section class="card span-all">
-      <h2>Caisse et comptes</h2>
-      ${accountsCard(g)}
-    </section>
-    ${rankCard()}
+    ${group.shared ? groupBanner() : shareCard()}
+    ${caisseCard(g)}
+    ${accountsCard(g)}
+    <div class="span-all carriers-grid">${carriers}<button class="carrier-add" data-act="gAddCarrier">${icon('plus')}<span>Monture, véhicule ou coffre</span></button></div>
     ${requestsCard(g)}
-    ${carriers}
-    <section class="card span-all">
-      <div class="add-row"><button class="btn ghost small" data-act="gAddCarrier">${icon('plus')} Ajouter une monture, un véhicule ou un coffre</button></div>
-      <p class="small muted hint">Âne : 10 · cheval : 10 (plus son cavalier) · charrette : 50, tirée par un âne ou un cheval · chariot : 100, tiré par deux. Chaque sacoche de selle ajoute 2 à une monture.</p>
-    </section>
     ${saleCard(g)}
-    ${shareCard()}
+    ${sessionCard()}
+    ${rotatingCard()}
+    ${rankCard()}
+    ${group.shared ? shareCard() : ''}
     <div class="span-all hist-link"><button class="btn ghost small" data-act="history">${icon('history')} Historique des modifications</button></div>
   </div>`;
 }
@@ -917,14 +926,28 @@ function accountsCard(g) {
         // Comme la caisse et les comptes : les trois pièces puis le total (en rouge si le groupe doit plus qu'il n'a)
         return `<div class="caisse small ${f < 0 ? 'neg' : ''}"><span class="coin-big gold"><b>${neg}${fm.or}</b> or</span><span class="coin-big silver"><b>${fm.argent}</b> argent</span><span class="coin-big copper"><b>${fm.cuivre}</b> cuivre</span></div>
           <p class="small center ${f < 0 ? 'bad' : 'muted'}">Total : ${neg}${fmtMoney(Math.abs(f))}</p>`; })()}
-      <div class="group-notes" data-pres="gnotes"><h3>Notes du groupe <button class="icon-btn small" data-act="gNotes" aria-label="Modifier les notes">${icon('edit')}</button></h3>
-        ${g.notes ? `<p class="small pre">${esc(g.notes)}</p>` : '<p class="small muted">Rendez-vous, promesses, rumeurs… touche le crayon.</p>'}</div>
     </div>`;
-  return `<div class="accounts">
-    <div class="acct-grid">${caisse}${rows}${summary}</div>
-    ${rows ? '' : '<p class="small muted center">Pas encore de compte : ajoute un dépôt chez un banquier, une dette, ce qu’on vous doit, ou un projet à payer en plusieurs fois.</p>'}
-    <div class="add-row center-row"><button class="btn ghost small" data-act="gEditAcct">${icon('plus')} Nouveau compte</button></div>
-  </div>`;
+  void caisse;
+  const nA = g.accounts.length; const neg = f < 0 ? '−' : '';
+  const open = localStorage.getItem('dragonbane.acctOpen') === '1';
+  return `<section class="card g-accts">
+    <details class="accts" data-keep="dragonbane.acctOpen" ${open ? 'open' : ''}>
+      <summary><span class="sum-title">Comptes</span><span class="small muted">${nA ? `${nA} compte${nA > 1 ? 's' : ''} · ` : ''}fortune <b class="${f < 0 ? 'bad' : ''}">${neg}${fmtMoney(Math.abs(f))}</b></span></summary>
+      <div class="acct-grid">${rows}${summary}</div>
+      ${rows ? '' : '<p class="small muted center">Pas encore de compte : ajoute un dépôt chez un banquier, une dette, ce qu’on vous doit, ou un projet à payer en plusieurs fois.</p>'}
+      <div class="add-row center-row"><button class="btn ghost small" data-act="gEditAcct">${icon('plus')} Nouveau compte</button></div>
+    </details>
+  </section>`;
+}
+// La caisse du groupe, toujours sous la main, avec les notes du groupe
+function caisseCard(g) {
+  return `<section class="card g-caisse">
+    <div class="acct-head"><span class="acct-ico coin-ico">${icon('coin')}</span><span class="acct-name"><b>Caisse du groupe</b><small>L’argent qu’on a sur nous · ${fmtMoney(totalCopper(g.money))}</small></span></div>
+    <div class="caisse small"><span class="coin-big gold"><b>${+g.money.or || 0}</b> or</span><span class="coin-big silver"><b>${+g.money.argent || 0}</b> argent</span><span class="coin-big copper"><b>${+g.money.cuivre || 0}</b> cuivre</span></div>
+    <div class="add-row center-row"><button class="btn small" data-act="gMoney" data-s="1">${icon('plus')} Recette</button><button class="btn small ghost" data-act="gMoney" data-s="-1">Dépense</button></div>
+    <div class="group-notes" data-pres="gnotes"><h3>Notes du groupe <button class="icon-btn small" data-act="gNotes" aria-label="Modifier les notes">${icon('edit')}</button></h3>
+      ${g.notes ? `<p class="small pre">${esc(g.notes)}</p>` : '<p class="small muted">Rendez-vous, promesses, rumeurs… touche le crayon.</p>'}</div>
+  </section>`;
 }
 
 // Création / modification d'un compte (le montant de départ ne passe pas par la caisse)
@@ -1015,7 +1038,7 @@ function saleCard(g) {
   const list = g.carriers.flatMap((k) => k.items.filter((it) => it.sell).map((it) => ({ k, it })));
   const total = list.reduce((n, { it }) => n + (+it.value || 0) * (+it.qty || 1), 0);
   const unknown = list.filter(({ it }) => !+it.value).length;
-  return `<section class="card span-all sale">
+  return `<section class="card sale">
     <h2>À vendre</h2>
     ${list.length ? list.map(({ k, it }) => `<div class="sale-row">
         <span class="sale-main" data-act="gItem" data-k="${k.id}" data-id="${it.id}"><b>${esc(it.name)}${+it.qty > 1 ? ` ×${it.qty}` : ''}</b>${gearTag(it)}<small>${carrierIcon(k)} ${esc(k.name)}${+it.value && +it.qty > 1 ? ` · ${fmtMoney(+it.value)} pièce` : ''}</small></span>
@@ -1137,7 +1160,7 @@ function groupCarrierDialog(k) {
   const cur = k || { type: 'ane', name: '', capacity: R.CARRIER_TYPES.ane.capacity, notes: '' };
   openDialog({
     title: isNew ? 'Nouveau transport' : cur.name,
-    body: `<div class="fields">
+    body: `${isNew ? '<p class="small muted">Âne : 10 · cheval : 10 (plus son cavalier) · charrette : 50, tirée par un âne ou un cheval · chariot : 100, tiré par deux. Chaque sacoche de selle ajoute 2 à une monture.</p>' : ''}<div class="fields">
       ${F.select('type', 'Type', cur.type, Object.entries(R.CARRIER_TYPES).filter(([key]) => key !== 'perso').map(([key, t]) => [key, `${t.name}${t.capacity ? ` (${t.capacity})` : ''}`]))}
       ${F.text('name', 'Nom', cur.name, '', 'placeholder="Ex. Caramel"')}
       ${F.num('capacity', 'Capacité de base', cur.capacity)}
@@ -2977,21 +3000,51 @@ async function sendStats(c) {
 }
 function pushStats(c) { clearTimeout(statsTimer); statsTimer = setTimeout(() => sendStats(c), 2500); }
 
-function rankCard() {
+// Personnages classés : les miens (version locale, à jour) et ceux que les autres joueurs ont publiés
+function rankRows() {
   const shared = !!group.shared?.id && !!cloud.user();
   const members = group.shared?.members || {};
   // Mes personnages : la version locale (à jour) ; les autres : ce qu'ils ont publié
   const mine = store.list().filter((c) => !c.stub && (!shared || inActiveGroup(c))).map((c) => ({ ...TR.summary(c), cid: c.id, player: shared ? members[cloud.uid()] || '' : '', me: true }));
   const ids = new Set(mine.map((x) => x.cid));
   const others = shared ? statsList.filter((x) => x.uid !== cloud.uid() && members[x.uid] && !ids.has(x.cid)).map((x) => ({ ...x, player: members[x.uid] || x.player || '' })) : [];
-  const rows = [...mine, ...others].sort((a, b) => b.points - a.points || b.count - a.count || b.dragons - a.dragons || a.name.localeCompare(b.name, 'fr'));
+  return [...mine, ...others];
+}
+// Séance du jour : titres pour le plus chanceux, le pire malchanceux, le gros bill…
+function sessionCard() {
+  const day = TR.todayKey();
+  const rows = rankRows().filter((x) => x.day === day && x.dRolls + x.dDmg > 0);
+  if (!rows.length) return '';
+  const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt]) => {
+    const best = rows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
+    return best ? `<div class="ses-title"><span class="ses-ico">${ic}</span><span class="ses-txt"><small>${lbl}</small><b>${esc(best.x.name)}</b><span>${esc(txt(best.x))}</span></span></div>` : '';
+  }).filter(Boolean).join('');
+  return tiles ? `<section class="card span-all session-rank"><h2>🎲 Séance du jour</h2><div class="ses-grid">${tiles}</div></section>` : '';
+}
+// Trophées tournants : qui détient le Trèfle d'or, le Chat noir… (le plus de titres de séance gagnés)
+function rotatingCard() {
+  const rows = rankRows(); const byId = Object.fromEntries(rows.map((x) => [x.cid, x]));
+  const tiles = TR.rotating(rows).map(({ ti, holder, wins }) => {
+    if (!holder || !byId[holder]) return '';
+    const [ic, name] = TR.ROTATING[ti]; const [, title] = TR.SESSION_TITLES[ti];
+    const n = wins[holder]; const next = Object.entries(wins).filter(([cid]) => cid !== holder && byId[cid]).sort((a, b) => b[1] - a[1])[0];
+    return `<div class="rot ${byId[holder].me ? 'me' : ''}"><span class="rot-ico">${ic}</span><span class="rot-txt"><small>${esc(name)} · ${esc(title.toLowerCase())}</small><b>${esc(byId[holder].name)}</b>
+      <span>${n} séance${n > 1 ? 's' : ''}${next ? ` · talonné par ${esc(byId[next[0]].name)} (${next[1]})` : ''}</span></span></div>`;
+  }).join('');
+  return tiles ? `<section class="card span-all rotating"><h2>🏅 Trophées tournants</h2><p class="small muted">Chaque titre de séance compte : le trophée va à qui l’a gagné le plus de fois, et passe à un autre dès qu’il est dépassé.</p><div class="ses-grid">${tiles}</div></section>` : '';
+}
+function rankCard() {
+  const shared = !!group.shared?.id && !!cloud.user();
+  const rows = rankRows().sort((a, b) => b.points - a.points || b.count - a.count || b.dragons - a.dragons || a.name.localeCompare(b.name, 'fr'));
   if (!rows.length) return '';
   const medal = (i) => ['🥇', '🥈', '🥉'][i] || `<span class="rk-n">${i + 1}</span>`;
   const top = (k) => rows.reduce((m, x) => ((+x[k] || 0) > (+m?.[k] || 0) ? x : m), null);
   const titles = rows.length > 1 ? [['🍀', 'Le plus chanceux', 'dragons', 'Dragon'], ['😈', 'Le plus maudit', 'demons', 'Démon'], ['💥', 'Le plus brutal', 'maxDmg', 'dégât', ' en un jet'], ['🎲', 'Le plus assidu', 'rolls', 'jet'], ['📈', 'Le plus studieux', 'ups', 'amélioration']]
     .map(([ic, lbl, k, unit, more = '']) => { const x = top(k); return x ? `<span class="rk-title">${ic} <b>${lbl}</b> : ${esc(x.name)} <small class="muted">(${x[k]} ${unit}${x[k] > 1 ? 's' : ''}${more})</small></span>` : ''; }).filter(Boolean) : [];
+  const podium = rows.slice(0, 3).map((x, i) => `<span class="rk-chip ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][i]} <b>${esc(x.name)}</b> ${x.points}</span>`).join('');
+  const open = localStorage.getItem('dragonbane.rankOpen') === '1';
   return `<section class="card span-all rank">
-    <h2>🏆 Classement</h2>
+    <details data-keep="dragonbane.rankOpen" ${open ? 'open' : ''}><summary><span class="sum-title">🏆 Classement</span><span class="rk-podium">${podium}</span><span class="small muted rk-more">Voir tout</span></summary>
     <div class="rank-list">${rows.map((x, i) => `<div class="rank-row ${x.me ? 'me' : ''} ${i < 3 ? `top${i + 1}` : ''}">
       <span class="rk-pos">${medal(i)}</span>
       <span class="rk-name"><b>${esc(x.name)}</b>${x.player ? `<small>${esc(x.player)}</small>` : ''}</span>
@@ -2999,6 +3052,7 @@ function rankCard() {
       <span class="rk-stats"><span title="Trophées">🏆 ${x.count}</span><span title="Dragons">🐉 ${x.dragons}</span><span title="Démons">👹 ${x.demons}</span><span title="Meilleurs dégâts en un jet">💥 ${x.maxDmg}</span></span>
     </div>`).join('')}</div>
     ${titles.length ? `<div class="rank-titles">${titles.join('')}</div>` : ''}
+    </details>
     ${shared ? (statsErr ? `<p class="small bad">${esc(statsErr)}</p>` : '') : '<p class="small muted">Partage le groupe pour te comparer aux autres joueurs (onglet Groupe › partage).</p>'}
   </section>`;
 }
@@ -3310,7 +3364,7 @@ function requestsCard(g) {
       ${main}
     </div>`;
   };
-  return `<section class="card span-all reqs">
+  return `<section class="card reqs">
     <h2>🛒 Demandes d’achat</h2>
     ${toPay ? `<div class="req-budget"><span class="ok">✔ Payable maintenant : <b>${okList.length}</b>${okList.length ? ` (${fmtMoney(sum(okList))})` : ''}</span>${koList.length ? `<span class="ko">💸 Pas les moyens pour l’instant : <b>${koList.length}</b> · il manque ${fmtMoney(toPay - caisse)} pour tout</span>` : ''}<span class="muted">caisse ${fmtMoney(caisse)}</span></div>` : ''}
     ${dem.length > 1 ? `<p class="small muted">Les chiffres 1, 2, 3… donnent l’ordre d’achat des demandes : ▲▼ pour le changer${ranked ? ` · <button class="linkish" data-act="reqUnrank">revenir au classement par votes</button>` : ' (par défaut : par votes)'}.</p>` : ''}
@@ -5317,6 +5371,7 @@ const A = {
   gAcct(el) { const a = G().accounts.find((x) => x.id === el.dataset.id); if (a) groupAccountMoveDialog(a, el.dataset.m); },
   gEditAcct(el) { const id = el.dataset.id; groupAccountDialog(id ? G().accounts.find((x) => x.id === id) : null); },
   gAddCarrier() { groupCarrierDialog(null); },
+  gShareGo() { document.getElementById('g-share')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
   gAddPerso() { groupPersoDialog(null); },
   gRosterDel(el) {
     const cid = el.dataset.id; const x = G().roster?.[cid]; if (!x) return;

@@ -1322,3 +1322,63 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .rank-titles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .rk-title { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(120, 80, 30, .08); }
 @media (prefers-reduced-motion: reduce) { #trophy-pop .tp-card, #trophy-pop .tp-ico, .tp-card::after { animation: none !important; } }
+
+/* ===== Onglet Groupe : ordre selon l'usage, cartes à la taille de leur contenu ===== */
+.g-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+.g-banner .share-name b { font-size: 20px; }
+.g-sync { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: rgba(79, 122, 58, .14); white-space: nowrap; }
+.g-sync.wait { background: rgba(201, 149, 47, .18); color: #8a5d10; }
+.g-sync.bad { background: rgba(179, 48, 42, .12); }
+#g-share { scroll-margin-top: 70px; }
+.g-caisse .caisse { margin-top: 6px; }
+.g-caisse .coin-big { min-width: 0; flex: 1; }
+.g-caisse .group-notes h3 { margin-top: 10px; font-size: 15px; }
+.g-accts details > summary, .rank details > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.g-accts details > summary::-webkit-details-marker, .rank details > summary::-webkit-details-marker { display: none; }
+.sum-title { font-family: var(--font-title); font-size: 21px; letter-spacing: .03em; color: var(--red); flex: none; }
+.g-accts .sum-title::after, .rank .rk-more::after { content: ' ▸'; font-family: var(--font-body, inherit); font-size: 13px; color: var(--ink-soft); }
+.g-accts details[open] .sum-title::after, .rank details[open] .rk-more::after { content: ' ▾'; }
+.g-accts details[open] > summary, .rank details[open] > summary { margin-bottom: 10px; }
+.g-accts .acct-grid .purse-acct { max-width: none; }
+.rk-podium { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.rk-chip { font-size: 14px; padding: 3px 10px; border-radius: 999px; background: rgba(120, 80, 30, .08); white-space: nowrap; }
+.rk-chip.me { box-shadow: inset 0 0 0 1px var(--gold); }
+.rk-more { margin-left: auto; }
+/* Montures, véhicules, coffres : 3 par ligne sur grand écran, hauteur selon le contenu */
+.carriers-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items: start; }
+.carriers-grid > .card { margin: 0; }
+.carrier { padding: 10px 12px 12px; }
+.carrier .carrier-head { margin-bottom: 4px; }
+.carrier .carrier-ico .i { width: 28px; height: 28px; }
+.carrier .carrier-ico .gi { width: 32px; height: 32px; }
+.carrier .carrier-name b { font-size: 18px; }
+.carrier .carrier-name small { font-size: 13px; }
+.carrier-load { font-family: var(--font-title); font-size: 20px; white-space: nowrap; color: var(--ink-soft); }
+.carrier-load b { font-weight: 400; color: var(--ink); }
+.carrier-load.over b { color: var(--red); }
+.carrier .bar { margin: 2px 0 6px; }
+.carrier-items { margin-top: 6px; }
+.carrier-empty { margin: 4px 0 0; }
+.carrier .quick-add { margin-top: 8px; }
+.carrier .quick-add input { min-width: 0; flex: 1; }
+.carrier-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 90px; border-radius: var(--radius); border: 2px dashed rgba(236, 210, 160, .35); background: rgba(255, 255, 255, .03); color: var(--gold-hi, #e9c87a); font: inherit; font-size: 15px; cursor: pointer; }
+.carrier-add:hover { background: rgba(255, 255, 255, .07); border-color: rgba(236, 210, 160, .6); }
+.carrier-add .i { width: 22px; height: 22px; }
+
+/* Groupe : titres de la séance du jour */
+.ses-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.ses-title { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 80, 30, .08); border: 1px solid rgba(120, 80, 30, .14); }
+.ses-ico { font-size: 28px; line-height: 1; }
+.ses-txt { display: flex; flex-direction: column; min-width: 0; }
+.ses-txt small { font-size: 12px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
+.ses-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ses-txt span { font-size: 12.5px; color: var(--ink-soft); }
+
+/* Groupe : trophées tournants */
+.rot { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(200, 150, 30, .45); background: linear-gradient(135deg, rgba(236, 190, 70, .22), rgba(236, 190, 70, .05)); }
+.rot.me { box-shadow: 0 0 0 2px var(--gold); }
+.rot-ico { font-size: 30px; line-height: 1; filter: drop-shadow(0 0 5px rgba(236, 197, 109, .6)); }
+.rot-txt { display: flex; flex-direction: column; min-width: 0; }
+.rot-txt small { font-size: 12px; color: #8a5d10; }
+.rot-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rot-txt span { font-size: 12.5px; color: var(--ink-soft); }
