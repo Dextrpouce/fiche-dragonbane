@@ -149,7 +149,7 @@ function getPath(obj, path) { return path.split('.').reduce((o, k) => o?.[k], ob
 // ================= Dialogues =================
 function openDialog({ title, body, actions = [], onOpen, cls = '' }) {
   dlg.onclick = null;
-  dlg.innerHTML = `<form class="card ${cls}" autocomplete="off"><h2>${esc(title)}</h2>${body}<div class="dlg-actions">${actions.map((a, i) => a === 'spacer'
+  dlg.innerHTML = `<form class="card ${cls}" autocomplete="off"><h2>${esc(title)}</h2><div class="dlg-body">${body}</div><div class="dlg-actions">${actions.map((a, i) => a === 'spacer'
     ? '<span class="spacer"></span>'
     : `<button type="${a.primary ? 'submit' : 'button'}" class="btn ${a.cls || ''}" data-i="${i}">${a.label}</button>`).join('')}</div></form>`;
   const form = dlg.querySelector('form');
@@ -2601,6 +2601,10 @@ const hasAbility = (c, name) => c.abilities.some((a) => R.norm(a.name) === R.nor
 const isSubtle = (w) => /discr[eè]te/i.test(w.features || '');
 const isRanged = (w) => ['arcs', 'arbaletes', 'frondes'].includes(w.skill);
 // Un dé de plus sur le premier terme : D8 → 2D8, 2D6 → 3D6
+// Coup critique : les dés de dégâts de l'arme (le premier terme) sont doublés, avant les bonus
+const dblDie = (expr) => String(expr || '').replace(/^(\d*)D(\d+)/i, (m, n, f) => `${(+n || 1) * 2}D${f}`);
+const critOptions = (opts) => [...opts.map((o) => ({ ...o, crit: true, label: `💥 Critique : dés doublés${o.name ? ` + ${o.name}` : ''} (${dblDie(o.expr)}${o.wp ? `, ${o.wp} PVol` : ''})`, expr: dblDie(o.expr) })),
+  ...opts.map((o, i) => ({ ...o, label: i ? o.label : 'Dégâts normaux (autre effet du critique)' }))];
 const addDie = (expr) => String(expr || '').replace(/^(\d*)D(\d+)/i, (m, n, f) => `${(+n || 1) + 1}D${f}`);
 
 // Boutons de dégâts d'une arme : dégâts normaux + capacités héroïques qui s'y ajoutent
@@ -2764,6 +2768,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
   if (mg.mod) { target = Math.max(0, +target + mg.mod); note = `${note ? `${note} ` : ''}✨ ${esc(mg.mods.join(', '))}.`; }
   const dmgOpts = weapon ? (dmgOptions || damageOptions(c, weapon, false)) : [];
   const st = { boons: boosts.length ? 1 : 0, banes: reasons.length ? 1 : 0, res: null, pushed: false, dmg: null, msg: '', rolling: false, dmgRolling: false };
+  const opts = () => (st.res?.dragon ? critOptions(dmgOpts) : dmgOpts); // Dragon en attaque : dés doublés proposés d'abord
 
   const draw = () => {
     // Pendant que les dés roulent, on cache le verdict et tout ce qui en dépend
@@ -2797,7 +2802,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
         })()}
         ${!r && !rolling && realDice() && !noReal ? realD20Btns() : ''}
         ${st.msg && !st.rolling && !st.dmgRolling ? `<p class="small center">${st.msg}</p>` : ''}
-        ${st.dmg ? (st.heal ? `<div class="heal-wrap">${dmgBox(st.dmg, st.dmgRolling, 'PV récupérés')}</div>` : dmgBox(st.dmg, st.dmgRolling, 'Dégâts')) : ''}
+        ${st.dmg ? (st.heal ? `<div class="heal-wrap">${dmgBox(st.dmg, st.dmgRolling, 'PV récupérés')}</div>` : `<div class="${st.dmgCrit ? 'dmg-crit' : ''}">${dmgBox(st.dmg, st.dmgRolling, st.dmgCrit ? '💥 Dégâts critiques' : 'Dégâts')}</div>`) : ''}
       </div>
       ${canPush ? `<div class="push"><p class="small"><b>Forcer le jet ?</b> Relance en acceptant un état :</p><div class="conds small">${free.map((a) => `<button class="cond-chip" data-r="push" data-k="${a.key}"><b>${a.cond}</b><small>${a.key}</small></button>`).join('')}</div></div>` : ''}
       <div class="dlg-actions">
@@ -2806,7 +2811,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
         ${once && st.res ? '' : realDice() && !noReal ? (r ? `<button class="btn ${next && r?.success ? 'ghost' : ''}" data-r="again">${icon('d20')} Nouveau jet</button>` : '')
           : `<button class="btn ${next && r?.success ? 'ghost' : ''}" data-r="roll" ${st.rolling || st.dmgRolling ? 'disabled' : ''}>${icon('d20')} ${r ? 'Nouveau jet' : 'Lancer'}</button>`}
       </div>
-      ${weapon && r?.success ? `<div class="dmg-opts">${dmgOpts.map((o, i) => `<button class="btn gold ${i ? 'small' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
+      ${weapon && r?.success ? `<div class="dmg-opts">${opts().map((o, i) => `<button class="btn gold ${i ? 'small' : ''} ${o.crit ? 'crit' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
     </div>`;
     if (st.rolling) rollDice({ dice: st.res.dice.map((v) => ({ sides: 20, value: v })), nums: () => dlg.querySelectorAll('.dice.rolling .die b'), max: 20, ms: DICE_MS,
       finish: () => { st.rolling = false; if (st.then) { const go = st.then; st.then = null; go(); } draw(); },
@@ -2816,6 +2821,8 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     // la fenêtre est redessinée (dégâts, forcer le jet…) : les dés 3D déjà posés gardent leur image
     if (!st.rolling && st.photos?.res === st.res) putPhotos(dlg.querySelectorAll('.roll-zone > .dice .die'), st.photos.imgs);
     if (!st.dmgRolling && st.dmg && st.dmgPhotos?.res === st.dmg) putPhotos(dlg.querySelectorAll('.dmg .dmg-dice .die'), st.dmgPhotos.imgs);
+    // Dragon ou Démon : l'effet part une fois, quand le résultat s'affiche
+    if (r && (r.dragon || r.demon) && st.fx !== r) { st.fx = r; critFx(dlg.querySelector('.card.roll'), r.dragon ? 'dragon' : 'demon'); }
   };
   const roll = () => {
     st.res = R.rollD20(target, st.boons, st.banes);
@@ -2836,7 +2843,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
       st.msg = `✦ ${esc(skill.name)} est cochée pour l’amélioration.`;
       commit(false);
     }
-    if (st.res.dragon && weapon) st.msg += ' Coup critique : effet bonus au choix.';
+    if (st.res.dragon && weapon) st.msg += ` 💥 Coup critique : la cible ne pare ou n’esquive qu’avec un Dragon. Choisis : dés de dégâts doublés${isRanged(weapon) ? '' : ', ou une deuxième attaque gratuite (dégâts normaux)'}.`;
     if (st.res.demon && skill?.kind === 'magie') st.msg += ' Incident magique !';
     onResult?.(st.res, st);
   };
@@ -2871,7 +2878,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
       }
     }
     if (k === 'dmg') {
-      const o = dmgOpts[+b.dataset.o];
+      const o = opts()[+b.dataset.o]; st.dmgCrit = !!o.crit;
       if (o.wp) {
         if (c.wp.cur < o.wp) { toast('Pas assez de points de volonté'); return; }
         c.wp.cur -= o.wp; commit(false);
@@ -2888,6 +2895,25 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
   dlg.onclose = () => { dlg.onclose = null; render(); };
   draw();
   if (!dlg.open) dlg.showModal();
+}
+
+// Effet Dragon (1) / Démon (20) sur la fenêtre de jet : son, vibration, et (sauf « moins d'animations »)
+// Dragon : éclat doré, rayons, étincelles. Démon : flash rouge, la fenêtre tremble, fumée.
+function critFx(card, kind) {
+  if (!card) return;
+  (kind === 'dragon' ? snd.dragon : snd.demon)();
+  navigator.vibrate?.(kind === 'dragon' ? [40, 30, 40, 30, 90] : [220]);
+  card.classList.remove('fx-dragon', 'fx-demon'); void card.offsetWidth; card.classList.add(`fx-${kind}`);
+  if (reducedMotion()) return;
+  const zone = card.querySelector('.roll-zone'); if (!zone) return;
+  const box = document.createElement('div'); box.className = `crit-fx ${kind}`; box.setAttribute('aria-hidden', 'true');
+  const d = zone.querySelector('.dice'); // centré sur les dés
+  if (d) box.style.top = `${d.offsetTop + d.offsetHeight / 2}px`;
+  box.innerHTML = kind === 'dragon'
+    ? `<i class="cf-rays"></i><i class="cf-ring"></i>${Array.from({ length: 22 }, () => { const a = Math.random() * 6.283, r = 60 + Math.random() * 90; return `<i class="cf-spark" style="--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r}px;animation-delay:${Math.random() * 150}ms"></i>`; }).join('')}`
+    : `<i class="cf-flash"></i>${Array.from({ length: 9 }, (_, i) => `<i class="cf-smoke" style="--x:${(i - 4) * 22 + (Math.random() - 0.5) * 14}px;--s:${0.7 + Math.random() * 0.8};animation-delay:${i * 50 + Math.random() * 120}ms"></i>`).join('')}`;
+  zone.append(box);
+  setTimeout(() => { box.remove(); card.classList.remove(`fx-${kind}`); }, 2200);
 }
 
 // Récupération (repos, soins) : les dés roulent, puis le résultat. rolls : [{ label, res: R.rollExpr(…) }]

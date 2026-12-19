@@ -89,3 +89,35 @@ export function levelUp(max = false) {
     tone(f * 2, w, len * 0.7, 0.025, 'square'); // un peu de grain 8 bits
   });
 }
+
+// Grondement : bruit filtré grave qui monte puis retombe (souffle de dragon, rumeur démoniaque)
+function rumble(when, len, f0, f1, vol) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + when;
+  const src = a.createBufferSource(); src.buffer = noise; src.loop = true;
+  const f = a.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 6;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len * 0.4); f.frequency.exponentialRampToValueAtTime(f0 * 0.7, t + len);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + len * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(t); src.stop(t + len + 0.05);
+}
+// Dragon (1) : rugissement bref puis fanfare héroïque
+export function dragon() {
+  rumble(0, 0.7, 180, 900, 0.5);
+  [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, 0.25 + i * 0.09, i === 3 ? 0.7 : 0.16, 0.14, 'triangle'));
+  tone(1567.98, 0.52, 0.6, 0.03, 'square');
+}
+// Démon (20) : grondement sourd et accord grave qui descend
+export function demon() {
+  rumble(0, 1.1, 90, 320, 0.6);
+  const a = audio(); if (!a) return;
+  [55, 58.27, 82.41].forEach((f) => {
+    const t = a.currentTime + 0.05;
+    const o = a.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f * 2, t); o.frequency.exponentialRampToValueAtTime(f, t + 1);
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400;
+    const g = a.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+    o.connect(lp).connect(g).connect(a.destination); o.start(t); o.stop(t + 1.25);
+  });
+}

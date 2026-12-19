@@ -371,6 +371,14 @@ dialog#dlg > .card.wide { max-width: none; }
 @media (min-width: 720px) { dialog#dlg:has(.wide) { max-width: 760px; } }
 .dlg-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: flex-end; }
 .dlg-actions .spacer { flex: 1; }
+/* Fenêtres : seul le contenu défile (.dlg-body) ; le titre et les boutons du bas restent en place, hors de la barre de défilement */
+dialog#dlg > form.card { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100dvh - 24px); }
+dialog#dlg > form.card > h2 { flex: none; }
+dialog#dlg > form.card > .dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 2px 14px 4px; }
+dialog#dlg > form.card > .dlg-actions { flex: none; margin: 10px -14px -16px; padding: 10px 14px 16px; border-top: 1px solid rgba(120, 80, 30, .16); }
+/* Fenêtre de jet (sans .dlg-body) : boutons collés en bas si elle défile */
+dialog#dlg > div.card > .dlg-actions { position: sticky; bottom: -16px; z-index: 4; margin: 16px -14px -16px; padding: 10px 14px 16px;
+  background: linear-gradient(rgba(233, 220, 190, .96), var(--parch2) 40%); }
 /* Conseil sur écran étroit : « Placer » en pleine largeur, puis Fermer et Priorités côte à côte */
 @media (max-width: 480px) { .advice-dlg .dlg-actions { display: grid; grid-template-columns: 1fr 1fr; } .advice-dlg .dlg-actions .spacer { display: none; } .advice-dlg .dlg-actions button[type=submit] { grid-column: 1 / -1; order: -1; } }
 
@@ -1221,3 +1229,36 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .d3-opts .field { flex: 1 1 160px; margin: 0; }
 .d3-color { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .d3-color input { width: 44px; height: 34px; padding: 2px; border-radius: 8px; cursor: pointer; }
+
+/* Dragon (1) / Démon (20) : effets sur la fenêtre de jet (critFx dans app.js) */
+.card.roll .roll-zone { position: relative; }
+.crit-fx { position: absolute; left: 50%; top: 40px; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.crit-fx i { position: absolute; left: 0; top: 0; display: block; }
+.cf-rays { width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 214, 110, .55) 0 6deg, transparent 6deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 0, #000 22%, transparent 70%); mask: radial-gradient(circle, #000 0, #000 22%, transparent 70%);
+  animation: cfRays 1.6s ease-out forwards; }
+@keyframes cfRays { 0% { opacity: 0; transform: scale(.3) rotate(0); } 18% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25) rotate(50deg); } }
+.cf-ring { width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 4px solid #ffd76a; box-shadow: 0 0 18px #ffc93c, inset 0 0 12px #ffc93c;
+  animation: cfRing .8s ease-out forwards; }
+@keyframes cfRing { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(5); } }
+.cf-spark { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: #ffe7a0; box-shadow: 0 0 8px #ffbf2e; animation: cfSpark 1s ease-out both; }
+@keyframes cfSpark { from { opacity: 1; transform: translate(0, 0) scale(1.3); } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.2); } }
+.cf-flash { width: 420px; height: 300px; margin: -150px 0 0 -210px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(200, 20, 10, .7), rgba(120, 0, 0, .35) 55%, transparent); animation: cfFlash 1.1s ease-out forwards; }
+@keyframes cfFlash { 0% { opacity: 0; transform: scale(.4); } 15% { opacity: 1; } 100% { opacity: 0; transform: scale(1.3); } }
+.cf-smoke { width: 46px; height: 46px; margin: -23px 0 0 calc(-23px + var(--x)); border-radius: 50%; filter: blur(7px);
+  background: radial-gradient(circle, rgba(70, 12, 8, .85), rgba(30, 6, 4, .5) 60%, transparent 70%); animation: cfSmoke 1.9s ease-out both; }
+@keyframes cfSmoke { 0% { opacity: 0; transform: translateY(10px) scale(calc(var(--s) * .5)); } 20% { opacity: .9; } 100% { opacity: 0; transform: translateY(-90px) scale(calc(var(--s) * 2.4)); } }
+.card.roll.fx-dragon { animation: cfGlow 1.4s ease-out; }
+@keyframes cfGlow { 0% { box-shadow: 0 0 0 0 rgba(255, 200, 80, 0); } 15% { box-shadow: 0 0 40px 8px rgba(255, 200, 80, .75); } 100% { box-shadow: 0 0 0 0 rgba(255, 200, 80, 0); } }
+.card.roll.fx-demon { animation: cfShake .55s cubic-bezier(.36, .07, .19, .97), cfRed 1.3s ease-out; }
+@keyframes cfShake { 10%, 90% { transform: translate(-2px, 0); } 20%, 80% { transform: translate(4px, 1px); } 30%, 50%, 70% { transform: translate(-7px, -1px); } 40%, 60% { transform: translate(7px, 1px); } }
+@keyframes cfRed { 0% { box-shadow: 0 0 0 0 rgba(170, 20, 10, 0); } 15% { box-shadow: 0 0 46px 10px rgba(170, 20, 10, .8); } 100% { box-shadow: 0 0 0 0 rgba(170, 20, 10, 0); } }
+.card.roll.fx-dragon .verdict.dragon, .card.roll.fx-demon .verdict.demon { animation: cfVerdict .7s cubic-bezier(.3, 1.7, .5, 1) both; }
+@keyframes cfVerdict { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+.card.roll.fx-demon .verdict.demon { text-shadow: 0 0 14px rgba(200, 30, 10, .7); }
+/* Coup critique : boutons et dégâts */
+.dmg-opts .btn.crit { background: linear-gradient(#f6cf5d, #c98a12); color: #3a2300; box-shadow: 0 0 12px rgba(255, 190, 60, .6); }
+.dmg-crit .dmg { box-shadow: 0 0 0 2px var(--gold), 0 0 16px rgba(236, 197, 109, .6); border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .card.roll.fx-dragon, .card.roll.fx-demon, .card.roll .verdict { animation: none !important; } }
