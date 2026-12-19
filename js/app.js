@@ -3011,9 +3011,17 @@ function trophyNext() {
 }
 
 // Onglet Progrès : tous les trophées, gagnés (dorés, avec la date) ou à gagner (grisés, avec la progression)
+// Suspens : un trophée que personne (de la partie) n'a encore débloqué reste secret
+function knownTrophies(c) {
+  const ids = new Set(Object.keys(c?.trophy?.got || {}));
+  for (const x of rankRows()) for (const id of x.got || []) ids.add(id);
+  return ids;
+}
+const secretLine = (n) => (n ? `<p class="tr-secret">❓ <b>${n}</b> trophée${n > 1 ? 's' : ''} secret${n > 1 ? 's' : ''} : personne ne l’a encore débloqué.</p>` : '');
 function trophyCard(c) {
   if (c.stub) return '';
   const s = TR.ensure(c); const got = c.trophy.got;
+  const known = knownTrophies(c);
   const tile = (t) => {
     const d = got[t.id]; const pr = !d && t.prog ? t.prog(s, c) : null;
     return `<div class="trophy ${t.tier} ${d ? 'got' : ''}" title="${esc(t.desc)}"><span class="tr-ico">${t.icon}</span><span class="tr-txt"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small>
@@ -3022,7 +3030,8 @@ function trophyCard(c) {
   return `<section class="card span-all trophies">
     <h2>Trophées <small class="muted">${TR.count(c)} / ${TR.TROPHIES.length} · ${TR.points(c)} pts</small></h2>
     <p class="small muted">🐉 ${+s.dragons || 0} Dragons · 👹 ${+s.demons || 0} Démons · 🎲 ${+s.rolls || 0} jets · 💥 meilleurs dégâts ${+s.maxDmg || 0}</p>
-    ${TR.GROUPS.map(([g, name]) => `<h3>${name}</h3><div class="trophy-grid">${TR.TROPHIES.filter((t) => t.g === g).map(tile).join('')}</div>`).join('')}
+    ${TR.GROUPS.map(([g, name]) => { const list = TR.TROPHIES.filter((t) => t.g === g && known.has(t.id)); return list.length ? `<h3>${name}</h3><div class="trophy-grid">${list.map(tile).join('')}</div>` : ''; }).join('')}
+    ${secretLine(TR.TROPHIES.filter((t) => !known.has(t.id)).length)}
   </section>`;
 }
 
@@ -5453,20 +5462,20 @@ const A = {
     const short = (n) => (n.length > 10 ? `${n.split(/[\s-]/)[0].slice(0, 9)}…` : n);
     const head = `<tr><th></th>${rows.map((x) => `<th class="${x.cid === sel ? 'sel' : ''}" title="${esc(x.name)}${x.player ? ` (${esc(x.player)})` : ''}"><b>${esc(short(x.name))}</b><small>${x.points} pts · ${x.count}</small></th>`).join('')}</tr>`;
     const body = TR.GROUPS.map(([g, gname]) => {
-      const list = TR.TROPHIES.filter((t) => t.g === g);
+      const list = TR.TROPHIES.filter((t) => t.g === g && got.some((gs) => gs.has(t.id)));
+      if (!list.length) return '';
       const lines = list.map((t) => {
         const n = got.filter((gs) => gs.has(t.id)).length;
         return `<tr class="${n ? '' : 'none'}"><th title="${esc(t.desc)}"><span class="tc-ico">${t.icon}</span><span class="tc-name">${esc(t.name)}<small>${esc(t.desc)}</small></span></th>${got.map((gs, i) => `<td class="${rows[i].cid === sel ? 'sel' : ''}">${gs.has(t.id) ? MED[t.tier] : '<i>·</i>'}</td>`).join('')}</tr>`;
       }).join('');
       const counts = got.map((gs, i) => `<td class="${rows[i].cid === sel ? 'sel' : ''}">${list.filter((t) => gs.has(t.id)).length}/${list.length}</td>`).join('');
-      return `<tr class="tc-group ${got.some((gs) => list.some((t) => gs.has(t.id))) ? '' : 'none'}"><th>${esc(gname)}</th>${counts}</tr>${lines}`;
+      return `<tr class="tc-group"><th>${esc(gname)}</th>${counts}</tr>${lines}`;
     }).join('');
-    openDialog({ title: '🏆 Comparer les trophées', cls: 'wide gdetail', body: `<label class="check tc-toggle"><input type="checkbox" name="all"><span>Afficher aussi les trophées que personne n’a</span></label>
-      <div class="gd-table-wrap tc-wrap hide-none"><table class="gd-table tc-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
-      <p class="small muted">🥉 bronze (${TR.TIERS.bronze.pts} pts) · 🥈 argent (${TR.TIERS.argent.pts}) · 🥇 or (${TR.TIERS.or.pts}). Touche un trophée pour sa description.</p>`,
+    const secret = TR.TROPHIES.filter((t) => !got.some((gs) => gs.has(t.id))).length;
+    openDialog({ title: '🏆 Comparer les trophées', cls: 'wide gdetail', body: `<div class="gd-table-wrap tc-wrap"><table class="gd-table tc-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+      <p class="small muted">🥉 bronze (${TR.TIERS.bronze.pts} pts) · 🥈 argent (${TR.TIERS.argent.pts}) · 🥇 or (${TR.TIERS.or.pts}). Touche un trophée pour sa description.</p>${secretLine(secret)}`,
       actions: [closeBtn],
       onOpen: (f) => {
-        f.all.onchange = () => f.querySelector('.tc-wrap').classList.toggle('hide-none', !f.all.checked);
         f.querySelectorAll('.tc-table tbody th').forEach((th) => { th.onclick = () => th.parentElement.classList.toggle('open'); });
       } });
   },
