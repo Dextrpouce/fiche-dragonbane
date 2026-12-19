@@ -3064,11 +3064,11 @@ function sessionCard() {
   const day = TR.todayKey();
   const rows = rankRows().filter((x) => x.day === day && x.dRolls + x.dDmg > 0);
   if (!rows.length) return '';
-  const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt]) => {
+  const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt], ti) => {
     const best = rows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
-    return best ? `<div class="ses-title"><span class="ses-ico">${ic}</span><span class="ses-txt"><small>${lbl}</small><b>${esc(best.x.name)}</b><span>${esc(txt(best.x))}</span></span></div>` : '';
+    return best ? `<button class="ses-title" data-act="sesDetail" data-t="${ti}" title="Voir tout le monde"><span class="ses-ico">${ic}</span><span class="ses-txt"><small>${lbl}</small><b>${esc(best.x.name)}</b><span>${esc(txt(best.x))}</span></span></button>` : '';
   }).filter(Boolean).join('');
-  return tiles ? `<section class="card span-all session-rank"><h2>🎲 Séance du jour</h2><div class="ses-grid">${tiles}</div></section>` : '';
+  return tiles ? `<section class="card span-all session-rank"><h2>🎲 Séance du jour</h2><div class="ses-grid">${tiles}</div><div class="add-row"><button class="btn ghost small" data-act="sesTable">📊 Tableau de la séance</button></div></section>` : '';
 }
 // Trophées tournants : qui détient le Trèfle d'or, le Chat noir… (le plus de titres de séance gagnés)
 function rotatingCard() {
@@ -3077,11 +3077,13 @@ function rotatingCard() {
     if (!holder || !byId[holder]) return '';
     const [ic, name] = TR.ROTATING[ti]; const [, title] = TR.SESSION_TITLES[ti];
     const n = wins[holder]; const next = Object.entries(wins).filter(([cid]) => cid !== holder && byId[cid]).sort((a, b) => b[1] - a[1])[0];
-    return `<div class="rot ${byId[holder].me ? 'me' : ''}"><span class="rot-ico">${ic}</span><span class="rot-txt"><small>${esc(name)} · ${esc(title.toLowerCase())}</small><b>${esc(byId[holder].name)}</b>
-      <span>${n} séance${n > 1 ? 's' : ''}${next ? ` · talonné par ${esc(byId[next[0]].name)} (${next[1]})` : ''}</span></span></div>`;
+    return `<button class="rot ${byId[holder].me ? 'me' : ''}" data-act="rotDetail" data-t="${ti}" title="Voir le détail"><span class="rot-ico">${ic}</span><span class="rot-txt"><small>${esc(name)} · ${esc(title.toLowerCase())}</small><b>${esc(byId[holder].name)}</b>
+      <span>${n} séance${n > 1 ? 's' : ''}${next ? ` · talonné par ${esc(byId[next[0]].name)} (${next[1]})` : ''}</span></span></button>`;
   }).join('');
   return tiles ? `<section class="card span-all rotating"><h2>🏅 Trophées tournants</h2><p class="small muted">Chaque titre de séance compte : le trophée va à qui l’a gagné le plus de fois, et passe à un autre dès qu’il est dépassé.</p><div class="ses-grid">${tiles}</div></section>` : '';
 }
+// Une ligne des fenêtres de détail du groupe : rang, nom (joueur), valeur
+const detRow = (x, i, val, muted = false) => `<div class="gd-row ${x?.me ? 'me' : ''} ${muted ? 'muted' : ''}"><span class="gd-pos">${muted ? '' : ['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="gd-name"><b>${esc(x?.name || '?')}</b>${x?.player ? `<small>${esc(x.player)}</small>` : ''}</span><span class="gd-val">${esc(val)}</span></div>`;
 function rankCard() {
   const shared = !!group.shared?.id && !!cloud.user();
   const rows = rankRows().sort((a, b) => b.points - a.points || b.count - a.count || b.dragons - a.dragons || a.name.localeCompare(b.name, 'fr'));
@@ -3094,12 +3096,12 @@ function rankCard() {
   const open = localStorage.getItem('dragonbane.rankOpen') === '1';
   return `<section class="card span-all rank">
     <details data-keep="dragonbane.rankOpen" ${open ? 'open' : ''}><summary><span class="sum-title">🏆 Classement</span><span class="rk-podium">${podium}</span><span class="small muted rk-more">Voir tout</span></summary>
-    <div class="rank-list">${rows.map((x, i) => `<div class="rank-row ${x.me ? 'me' : ''} ${i < 3 ? `top${i + 1}` : ''}">
+    <div class="rank-list">${rows.map((x, i) => `<button class="rank-row ${x.me ? 'me' : ''} ${i < 3 ? `top${i + 1}` : ''}" data-act="rankDetail" data-cid="${esc(x.cid)}">
       <span class="rk-pos">${medal(i)}</span>
       <span class="rk-name"><b>${esc(x.name)}</b>${x.player ? `<small>${esc(x.player)}</small>` : ''}</span>
       <span class="rk-pts"><b>${x.points}</b><small>pts</small></span>
       <span class="rk-stats"><span title="Trophées">🏆 ${x.count}</span><span title="Dragons">🐉 ${x.dragons}</span><span title="Démons">👹 ${x.demons}</span><span title="Meilleurs dégâts en un jet">💥 ${x.maxDmg}</span></span>
-    </div>`).join('')}</div>
+    </button>`).join('')}</div>
     ${titles.length ? `<div class="rank-titles">${titles.join('')}</div>` : ''}
     </details>
     ${shared ? (statsErr ? `<p class="small bad">${esc(statsErr)}</p>` : '') : '<p class="small muted">Partage le groupe pour te comparer aux autres joueurs (onglet Groupe › partage).</p>'}
@@ -5420,6 +5422,37 @@ const A = {
   gAcct(el) { const a = G().accounts.find((x) => x.id === el.dataset.id); if (a) groupAccountMoveDialog(a, el.dataset.m); },
   gEditAcct(el) { const id = el.dataset.id; groupAccountDialog(id ? G().accounts.find((x) => x.id === id) : null); },
   gAddCarrier() { groupCarrierDialog(null); },
+  // Détails du groupe : tout le monde sur un titre de la séance, le tableau de la séance, un trophée tournant, un personnage du classement
+  sesDetail(el) {
+    const [ic, lbl, val, txt] = TR.SESSION_TITLES[+el.dataset.t];
+    const rows = rankRows().filter((x) => x.day === TR.todayKey()).map((x) => ({ x, v: val(x) || 0 })).sort((a, b) => b.v - a.v || a.x.name.localeCompare(b.x.name, 'fr'));
+    openDialog({ title: `${ic} ${lbl}`, cls: 'gdetail', body: `<p class="small muted">Séance du jour (${fmtDate(Date.now())}).</p><div class="gd-list">${rows.map(({ x, v }, i) => detRow(x, i, v > 0 ? txt(x) : '—', v <= 0)).join('')}</div>`, actions: [closeBtn] });
+  },
+  sesTable() {
+    const rows = rankRows().filter((x) => x.day === TR.todayKey()).sort((a, b) => b.dRolls - a.dRolls);
+    const cols = [['Jets', (x) => x.dRolls], ['Réussites', (x) => (x.dRolls ? `${Math.round(x.dOk / x.dRolls * 100)} %` : '—')], ['🐉', (x) => x.dDragons], ['👹', (x) => x.dDemons], ['Échecs', (x) => x.dFails],
+      ['Série', (x) => x.dBestRun], ['Forcés', (x) => x.dPushes], ['💥 max', (x) => x.dMaxDmg], ['Dégâts', (x) => x.dDmg], ['Critiques', (x) => x.dCrits], ['🧪', (x) => +x.dPotions || 0]];
+    openDialog({ title: '📊 Tableau de la séance', cls: 'wide gdetail', body: `<p class="small muted">Séance du jour (${fmtDate(Date.now())}) · « Série » : plus longue série d’échecs.</p>
+      <div class="gd-table-wrap"><table class="gd-table"><thead><tr><th></th>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((x) => `<tr class="${x.me ? 'me' : ''}"><th>${esc(x.name)}${x.player ? `<small>${esc(x.player)}</small>` : ''}</th>${cols.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, actions: [closeBtn] });
+  },
+  rotDetail(el) {
+    const ti = +el.dataset.t; const rows = rankRows(); const byId = Object.fromEntries(rows.map((x) => [x.cid, x]));
+    const { holder, wins, history } = TR.rotating(rows)[ti];
+    const [ic, name] = TR.ROTATING[ti]; const [, title] = TR.SESSION_TITLES[ti];
+    const ranked = Object.entries(wins).filter(([cid]) => byId[cid]).sort((a, b) => b[1] - a[1] || (a[0] === holder ? -1 : b[0] === holder ? 1 : 0));
+    const nm = (cid) => esc(byId[cid]?.name || '?');
+    openDialog({ title: `${ic} ${name}`, cls: 'gdetail', body: `<p class="small muted">Titre « ${esc(title.toLowerCase())} » : le trophée va à qui l’a gagné le plus de séances ; à égalité, le détenteur le garde.</p>
+      <h3>Séances gagnées</h3><div class="gd-list">${ranked.map(([cid, n], i) => detRow(byId[cid], i, `${n} séance${n > 1 ? 's' : ''}${cid === holder ? ' · détenteur' : ''}`)).join('')}</div>
+      <h3>Séance par séance</h3><div class="gd-hist">${history.slice().reverse().map((h, i, l) => `<div class="gd-h"><span class="gd-day">${fmtDate(new Date(`${h.day}T12:00`).getTime())}</span><span>${h.winners.map(nm).join(', ')}</span>${!l[i + 1] || l[i + 1].holder !== h.holder ? `<span class="gd-pass">${ic} → ${nm(h.holder)}</span>` : ''}</div>`).join('')}</div>`, actions: [closeBtn] });
+  },
+  rankDetail(el) {
+    const x = rankRows().find((r) => r.cid === el.dataset.cid); if (!x) return;
+    const got = new Set(x.got || []);
+    openDialog({ title: `🏆 ${x.name}`, cls: 'wide gdetail', body: `<p class="small">${x.player ? `Joué par <b>${esc(x.player)}</b> · ` : ''}<b>${x.points}</b> pts · ${x.count} / ${TR.TROPHIES.length} trophées</p>
+      <p class="small muted">🐉 ${x.dragons} Dragons · 👹 ${x.demons} Démons · 🎲 ${x.rolls} jets · 💥 meilleurs dégâts ${x.maxDmg} · 📈 ${x.ups} améliorations</p>
+      ${TR.GROUPS.map(([g, gname]) => `<h3>${gname}</h3><div class="trophy-grid">${TR.TROPHIES.filter((t) => t.g === g).map((t) => `<div class="trophy ${t.tier} ${got.has(t.id) ? 'got' : ''}" title="${esc(t.desc)}"><span class="tr-ico">${t.icon}</span><span class="tr-txt"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span></div>`).join('')}</div>`).join('')}`, actions: [closeBtn] });
+  },
   gShareGo() { document.getElementById('g-share')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
   gAddPerso() { groupPersoDialog(null); },
   gRosterDel(el) {

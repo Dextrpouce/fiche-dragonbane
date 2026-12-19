@@ -159,7 +159,7 @@ export const todayKey = today;
 
 // Titres de la séance : [icône, titre, valeur(x) (0 = pas de titre), texte de la valeur]
 export const SESSION_TITLES = [
-  ['🍀', 'Le plus chanceux', (x) => x.dDragons * 3 + x.dOk * 0.01, (x) => `${x.dDragons} Dragon${x.dDragons > 1 ? 's' : ''}`],
+  ['🍀', 'Le plus chanceux', (x) => (x.dDragons ? x.dDragons * 3 + x.dOk * 0.01 : 0), (x) => `${x.dDragons} Dragon${x.dDragons > 1 ? 's' : ''}`],
   ['🐈‍⬛', 'Le pire malchanceux', (x) => x.dDemons * 3 + x.dFails * 0.5, (x) => [x.dDemons ? `${x.dDemons} Démon${x.dDemons > 1 ? 's' : ''}` : '', `${x.dFails} échec${x.dFails > 1 ? 's' : ''}`].filter(Boolean).join(', ')],
   ['🪓', 'Le gros bill', (x) => x.dMaxDmg, (x) => `${x.dMaxDmg} dégâts d’un coup`],
   ['🩸', 'Le boucher', (x) => x.dDmg, (x) => `${x.dDmg} dégâts en tout`],
@@ -182,14 +182,16 @@ export const ROTATING = [
 export function rotating(rows) {
   const days = [...new Set(rows.flatMap((x) => Object.keys(x.days || {})))].sort();
   return SESSION_TITLES.map(([, , val], ti) => {
-    const wins = {}; let holder = null;
+    const wins = {}; let holder = null; const history = []; // history : [{ day, winners: [cid], holder }]
     for (const d of days) {
       const scored = rows.map((x) => ({ cid: x.cid, v: x.days?.[d] ? val(x.days[d]) : 0 })).filter((o) => o.v > 0);
       if (!scored.length) continue;
       const top = Math.max(...scored.map((o) => o.v));
-      scored.filter((o) => o.v === top).forEach((o) => { wins[o.cid] = (wins[o.cid] || 0) + 1; }); // ex æquo : chacun gagne
+      const winners = scored.filter((o) => o.v === top).map((o) => o.cid);
+      winners.forEach((cid) => { wins[cid] = (wins[cid] || 0) + 1; }); // ex æquo : chacun gagne
       for (const [cid, n] of Object.entries(wins)) if (!holder || (cid !== holder && n > (wins[holder] || 0))) holder = cid;
+      history.push({ day: d, winners, holder });
     }
-    return { ti, holder, wins };
+    return { ti, holder, wins, history };
   });
 }
