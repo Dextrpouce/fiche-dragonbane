@@ -2706,8 +2706,9 @@ const DICE_MS = 1100;
 // sinon les nombres défilent (spin). dice : [{ sides, value }] ; nums() : les nombres qui défilent en 2D ;
 // finish() : affiche le résultat (déjà tiré) ; slots() : les .die du résultat, dans l'ordre des dés.
 // Deux lancers à la suite (jet de mort puis soin) : le second attend la fin du premier.
+// keep(images) : à la fin, les images des dés 3D posés (une par case), pour les remettre si la fenêtre est redessinée.
 let d3Last = Promise.resolve();
-function rollDice({ dice, nums, max, ms, finish, slots }) {
+function rollDice({ dice, nums, max, ms, finish, slots, keep }) {
   const flat = () => spin(nums(), max, ms, finish);
   if (!dice?.length || !D3.enabled() || !D3.canRoll(dice)) { flat(); return; }
   const first = nums()[0];
@@ -2715,14 +2716,23 @@ function rollDice({ dice, nums, max, ms, finish, slots }) {
   const hidden = [...nums()].map((e) => e.closest('.die') || e);
   hidden.forEach((e) => { e.style.visibility = 'hidden'; });
   const flat3 = () => { hidden.forEach((e) => { e.style.visibility = ''; }); flat(); };
-  let landed = false;
+  let landed = false, els = [];
   d3Last = d3Last.then(() => D3.roll(dice, () => {
     landed = true;
     if (first && !first.isConnected) return [];
     navigator.vibrate?.(35);
     finish();
-    return [...slots()].slice(0, dice.length);
-  }, C()?.dice3d)).catch(() => { if (!landed) flat3(); });
+    return (els = [...slots()].slice(0, dice.length));
+  }, C()?.dice3d)).then(() => {
+    const imgs = els.map((e) => e.querySelector(':scope > canvas'));
+    if (imgs.length && imgs.every(Boolean)) keep?.(imgs);
+  }).catch(() => { if (!landed) flat3(); });
+}
+// Remet dans les cases (redessinées) les images des dés 3D gardées par keep
+function putPhotos(els, imgs) {
+  els = [...els];
+  if (!imgs || els.length !== imgs.length) return;
+  els.forEach((e, i) => { e.classList.add('d3'); e.replaceChildren(imgs[i]); });
 }
 const d3Of = (res) => (res?.dice || []).map((d) => ({ sides: d.f, value: d.v }));
 // « Je lance mes propres dés » : partout, on indique le résultat au lieu de laisser l'appli tirer
@@ -2800,9 +2810,12 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
     </div>`;
     if (st.rolling) rollDice({ dice: st.res.dice.map((v) => ({ sides: 20, value: v })), nums: () => dlg.querySelectorAll('.dice.rolling .die b'), max: 20, ms: DICE_MS,
       finish: () => { st.rolling = false; if (st.then) { const go = st.then; st.then = null; go(); } draw(); },
-      slots: () => dlg.querySelectorAll('.roll-zone > .dice .die') });
+      slots: () => dlg.querySelectorAll('.roll-zone > .dice .die'), keep: (imgs) => { st.photos = { res: st.res, imgs }; } });
     else if (st.dmgRolling) rollDice({ dice: d3Of(st.dmg), nums: () => dlg.querySelectorAll('.dmg.rolling [data-max]'), max: 6, ms: DMG_MS,
-      finish: () => { st.dmgRolling = false; draw(); }, slots: () => dlg.querySelectorAll('.dmg .dmg-dice .die') });
+      finish: () => { st.dmgRolling = false; draw(); }, slots: () => dlg.querySelectorAll('.dmg .dmg-dice .die'), keep: (imgs) => { st.dmgPhotos = { res: st.dmg, imgs }; } });
+    // la fenêtre est redessinée (dégâts, forcer le jet…) : les dés 3D déjà posés gardent leur image
+    if (!st.rolling && st.photos?.res === st.res) putPhotos(dlg.querySelectorAll('.roll-zone > .dice .die'), st.photos.imgs);
+    if (!st.dmgRolling && st.dmg && st.dmgPhotos?.res === st.dmg) putPhotos(dlg.querySelectorAll('.dmg .dmg-dice .die'), st.dmgPhotos.imgs);
   };
   const roll = () => {
     st.res = R.rollD20(target, st.boons, st.banes);
