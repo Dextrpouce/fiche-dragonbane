@@ -190,7 +190,7 @@ function commit(rerender = true) {
   C().updatedAt = Date.now();
   if (ui.mjView || C().stub) return void (rerender && render()); // fiche vue par le MJ ou MJ sans personnage : rien à enregistrer
   hold(TR.check(C())); flushTrophies(); // trophées liés à l'état de la fiche (bourse, compétence à 18…)
-  if (ui.guest) pushGuest(); else { store.save(); pushLent(C()); pushMJ(C()); pushStats(C()); }
+  if (ui.guest) pushGuest(); else { store.save(); pushLent(C()); pushMJ(C()); pushPlay(C()); pushStats(C()); }
   if (rerender) render();
 }
 
@@ -404,7 +404,7 @@ function render() {
   if ((ui.guest || ui.mjView) && ui.mode !== 'normal') ui.mode = 'normal'; // personnage prêté ou vu par le MJ : ni mode libre ni progression
   if (ui.tab === 'mj' && !isMJ()) ui.tab = 'fiche';
   if (c.stub && !['mj', 'journal', 'groupe', 'biblio'].includes(ui.tab)) ui.tab = isMJ() ? 'mj' : 'groupe';
-  watchLent(); mjSync(); mjWatch(); statsWatch();
+  watchLent(); mjSync(); playSync(); mjWatch(); statsWatch();
   const y = window.scrollY;
   const marked = c.skills.filter((s) => s.mark).length;
   $app.innerHTML = `<div class="shell mode-${ui.mode}">
@@ -956,6 +956,8 @@ function shareCard() {
 }
 // Une ligne « Fiche en ligne » peut être retirée par son joueur, l'administrateur ou le MJ (personnage parti, supprimé…)
 const canDropRoster = (x) => !!cloud.uid() && (x.owner === cloud.uid() || isAdmin() || isMJ());
+// L'administrateur peut aussi prêter le personnage d'un autre joueur (menu sur sa ligne)
+const canLendRoster = (x) => isAdmin() && !!x.owner && x.owner !== cloud.uid();
 // Personnages du groupe : ceux qui ont une fiche dans l'appli (annoncés par leur appareil) et ceux sans fiche (tenus sur papier)
 function partyList() {
   const g = G();
@@ -964,8 +966,8 @@ function partyList() {
   const paper = g.carriers.filter(isPerso);
   const kinProf = (x) => [x.kin, x.prof].filter(Boolean).join(' · ') || x.role || '';
   const rows = [
-    ...online.map((x) => { const del = canDropRoster(x); return `<${del ? `button data-act="gRosterDel" data-id="${esc(x.cid)}" aria-label="Retirer ${esc(x.name)} de la liste"` : 'div'} class="party-pc online">${face(x.thumb, x.name)}<span class="party-main"><b>${esc(x.name)}</b>${kinProf(x) ? `<small>${esc(kinProf(x))}</small>` : ''}
-      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span></span></${del ? 'button' : 'div'}>`; }),
+    ...online.map((x) => { const del = canDropRoster(x); return `<${del ? `button data-act="gRosterDel" data-id="${esc(x.cid)}" aria-label="${canLendRoster(x) ? `${esc(x.name)} : prêter ou retirer de la liste` : `Retirer ${esc(x.name)} de la liste`}"` : 'div'} class="party-pc online">${face(x.thumb, x.name)}<span class="party-main"><b>${esc(x.name)}</b>${kinProf(x) ? `<small>${esc(kinProf(x))}</small>` : ''}
+      <span class="party-tag"><span class="pill online">${icon('sheet')} Fiche en ligne</span>${(g.persos || []).some((p) => p.id === x.cid) ? '<span class="pill lent">🎭 Prêté</span>' : ''}${x.player ? `<small>joué par ${esc(x.player)}</small>` : ''}</span></span></${del ? 'button' : 'div'}>`; }),
     ...paper.map((k) => `<button class="party-pc paper" data-act="gEditCarrier" data-k="${k.id}" aria-label="Modifier ${esc(k.name)}">${face(k.image, k.name)}<span class="party-main"><b>${esc(k.name)}</b>${kinProf(k) ? `<small>${esc(kinProf(k))}</small>` : ''}
       <span class="party-tag"><span class="pill paper">Sans fiche</span>${k.player ? `<small>joué par ${esc(k.player)}</small>` : ''}</span></span></button>`),
   ];
@@ -2074,6 +2076,53 @@ function guestEnd() {
   guestWatch?.(); guestWatch = null;
   ui.guest = null; ui.guestOwner = '';
   render();
+}
+
+// ----- Prêt par l'administrateur : il lui faut la fiche de jeu du joueur absent -----
+// Chaque joueur envoie une copie de jeu (lendCopy) de ses personnages du groupe dans groups/{code}/play/{son uid}/…,
+// lisible par lui, l'administrateur et le MJ seulement (règle « play », voir le README).
+// Inutile si je suis moi-même l'administrateur, ou si l'administrateur est aussi le MJ (il a déjà les fiches complètes).
+const playSent = new Map(); // id → updatedAt déjà envoyé
+let playTimer = null; let playRetry = null; let playKey = '';
+const playNeeded = () => { const sh = group.shared; return !!(sh?.owner && cloud.user() && sh.owner !== cloud.uid() && sh.owner !== sh.mj); };
+async function playSend(c) {
+  if (!playNeeded() || !c || c.stub || !inActiveGroup(c)) return true;
+  if (playSent.get(c.id) === c.updatedAt) return true;
+  try { await cloud.putPlayPerso(group.shared.id, lendCopy(c)); playSent.set(c.id, c.updatedAt); return true; } catch { return false; }
+}
+function pushPlay(c) { clearTimeout(playTimer); playTimer = setTimeout(async () => { if (!(await playSend(c))) playSync(true); }, 3000); }
+// Une fois par session (et à chaque changement de groupe, d'administrateur ou de MJ) : toutes mes fiches du groupe ;
+// en cas d'échec (hors ligne, règle pas encore en place), on réessaie toutes les minutes
+function playSync(force = false) {
+  const sh = group.shared;
+  const key = playNeeded() ? `${sh.id}/${sh.owner}/${sh.mj || ''}/${cloud.uid()}` : '';
+  if (!key || (key === playKey && !force)) return;
+  playKey = key;
+  (async () => {
+    let ok = true;
+    for (const c of store.list()) ok = (await playSend(c)) && ok;
+    clearTimeout(playRetry);
+    if (!ok) { playKey = ''; playRetry = setTimeout(() => playSync(), 60000); }
+  })();
+}
+const adminAuthor = () => `${store.current()?.name || ownerName()} (administrateur)`;
+// L'administrateur prête le personnage d'un joueur absent (annoncé dans la liste du groupe)
+async function adminLend(cid) {
+  const sh = group.shared; const x = G().roster?.[cid]; if (!sh || !x) return;
+  if (!cloud.user()) { toast('Connecte-toi d’abord (le nuage en haut)'); return; }
+  let ch = null;
+  try {
+    ch = (isMJ() && mjChar(x.owner, cid)) || await cloud.getPlayPerso(sh.id, x.owner, cid);
+  } catch (e) {
+    toast(e?.code === 'permission-denied' ? 'Lecture refusée par Firebase : ajoute la règle « play » (voir le README)' : (media.error() || e.message)); return;
+  }
+  if (!ch) { toast(`La fiche de ${x.name} n’est pas encore arrivée : ${x.player || 'son joueur'} doit ouvrir l’appli une fois`); return; }
+  const player = x.player || sh.members?.[x.owner] || 'son joueur';
+  try {
+    await cloud.putPerso(sh.id, lendCopy(ch), player);
+    group.apply({ t: 'p:lend', perso: { id: cid, name: ch.name, owner: player, sub: [R.kinName(ch), R.profName(ch)].filter(Boolean).join(' · ') } }, adminAuthor());
+    toast(`${ch.name} est prêté au groupe`); render();
+  } catch (e) { toast(media.error() || e.message); }
 }
 
 // ----- Historique des modifications (à la demande : menu ⋮ ou bouton discret) -----
@@ -4173,6 +4222,7 @@ function publishRoster() {
 async function leaveRoster(c, gid) {
   if (!group.shared || group.shared.id !== gid) return;
   if (lentHere(c)) { try { group.apply({ t: 'p:unlend', id: c.id }, c.name); } catch { /* déjà rendu */ } cloud.deletePerso(gid, c.id).catch(() => {}); }
+  if (cloud.user()) { playSent.delete(c.id); cloud.deletePlayPerso(gid, c.id).catch(() => {}); }
   try { group.apply({ t: 'ro:del', cid: c.id }, c.name); } catch { /* déjà retiré */ }
   await group.flush().catch(() => {});
 }
@@ -5737,6 +5787,24 @@ const A = {
   gAddPerso() { groupPersoDialog(null); },
   gRosterDel(el) {
     const cid = el.dataset.id; const x = G().roster?.[cid]; if (!x) return;
+    // Administrateur, personnage d'un autre joueur : prêter (ou ne plus prêter) ou retirer de la liste
+    if (canLendRoster(x) && !el.dataset.del) {
+      const lent = (G().persos || []).some((p) => p.id === cid);
+      openDialog({
+        title: x.name || 'Personnage',
+        body: `<p class="small">Joué par <b>${esc(x.player || '?')}</b>. ${lent
+          ? 'Ce personnage est <b>prêté au groupe</b> : les autres membres peuvent le jouer en mode Jeu.'
+          : 'Si son joueur est absent, prête-le au groupe : les autres membres pourront le jouer à sa place, en mode Jeu seulement. Ses notes secrètes et son journal perso ne sont pas prêtés ; il récupérera ce qui s’est passé à son retour.'}</p>`,
+        actions: [
+          { label: `${icon('trash')} Retirer`, cls: 'ghost danger', onClick: () => { setTimeout(() => A.gRosterDel({ dataset: { id: cid, del: '1' } })); } },
+          'spacer', closeBtn,
+          lent
+            ? { label: 'Ne plus prêter', primary: true, onClick: () => { group.apply({ t: 'p:unlend', id: cid }, adminAuthor()); toast('Prêt arrêté'); render(); } }
+            : { label: '🎭 Prêter au groupe', primary: true, onClick: () => { adminLend(cid); } },
+        ],
+      });
+      return;
+    }
     const mine = store.list().find((y) => y.id === cid && inActiveGroup(y));
     confirmDialog('Retirer de la liste', `Retirer <b>${esc(x.name)}</b> de la liste des personnages du groupe ?${mine ? ' Il est encore dans ce groupe sur cet appareil : il y reviendra. Pour le sortir, utilise « Quitter le groupe ».' : ' Sa fiche n’est pas supprimée.'}`, 'Retirer', async () => {
       try { group.apply({ t: 'ro:del', cid }, x.name); } catch { /* déjà retiré */ }

@@ -337,6 +337,21 @@ export function watchMJPersos(g, owner, onData, onError) {
   }, (e) => onError?.(e));
 }
 
+// Fiches de jeu (sans notes secrètes ni journal perso) pour que l'administrateur puisse prêter le personnage
+// d'un joueur absent : groups/{code}/play/{uid joueur}/persos/{id}. Règle Firestore : chaque joueur écrit
+// dans son dossier ; lecture par lui, l'administrateur et le MJ du groupe.
+const playCol = (g, owner) => fb.collection(db, 'groups', g, 'play', owner, 'persos');
+export async function putPlayPerso(g, c) {
+  const u = who();
+  await fb.setDoc(fb.doc(playCol(g, u.uid), c.id), { json: JSON.stringify(c), name: c.name || '', updatedAt: c.updatedAt || Date.now() });
+}
+export async function deletePlayPerso(g, cid) { const u = who(); await fb.deleteDoc(fb.doc(playCol(g, u.uid), cid)); }
+export async function getPlayPerso(g, owner, cid) {
+  who();
+  const snap = await fb.getDoc(fb.doc(playCol(g, owner), cid));
+  return snap.exists() ? JSON.parse(snap.data().json) : null;
+}
+
 export async function leaveGroup(id) {
   const u = who();
   await fb.runTransaction(db, async (tx) => {

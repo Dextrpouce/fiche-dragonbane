@@ -110,6 +110,19 @@ match /groups/{id}/mj/{uid}/{doc=**} {
 
 Un joueur peut **prêter** son personnage au groupe partagé (« Mes personnages » › « Prêter au groupe ») : une copie de sa fiche de jeu, sans notes secrètes, journal perso, PNJ ni lieux, est rangée dans `groups/{code}/media/perso_{id}` (même règle Firestore que les croquis). Les autres membres peuvent la jouer en **mode Jeu uniquement** ; leurs modifications sont reprises par la fiche du propriétaire dès que son appli la voit (la plus récente l'emporte, ses données privées sont conservées).
 
+Le MJ (onglet MJ) et l'**administrateur** du groupe peuvent aussi prêter le personnage d'un joueur absent. L'administrateur touche la ligne du personnage dans « Les personnages » (onglet Groupe) › « Prêter au groupe ». Pour cela, chaque appli envoie une copie de jeu de ses personnages du groupe (la même que pour un prêt, sans données privées) dans `groups/{code}/play/{son uid}/persos/{id}`, sauf si l'administrateur est aussi le MJ (il a déjà les fiches complètes). Le joueur doit avoir ouvert l'appli au moins une fois depuis cette version. Règle Firestore à ajouter (à côté de la règle « mj ») :
+
+```
+// Fiches de jeu pour le prêt par l'administrateur : lecture par le joueur, l'administrateur et le MJ du groupe
+match /groups/{id}/play/{uid}/{doc=**} {
+  allow write: if request.auth != null && request.auth.uid == uid
+    && request.auth.uid in get(/databases/$(database)/documents/groups/$(id)).data.members;
+  allow read: if request.auth != null && (request.auth.uid == uid
+    || get(/databases/$(database)/documents/groups/$(id)).data.owner == request.auth.uid
+    || get(/databases/$(database)/documents/groups/$(id)).data.mj == request.auth.uid);
+}
+```
+
 ## Crédits
 
 - Pictogrammes des montures et véhicules : [game-icons.net](https://game-icons.net), licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — *donkey* et *mounted-knight* par Skoll, *horse-head*, *old-wagon* et *wood-canoe* par Delapouite, *cartwheel*, *locked-chest* et *knapsack* par Lorc. Tracés repris tels quels, recolorés.
