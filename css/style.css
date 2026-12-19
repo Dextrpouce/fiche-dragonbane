@@ -199,6 +199,8 @@ nav.tabs button.active::before { content: ''; position: absolute; top: 0; left: 
 
 .chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .35); font-size: 14px; color: var(--ink); }
 .chip.on { background: var(--red); color: #fbeee0; border-color: var(--red); }
+.chip, .vote, .j-import-x { display: inline-flex; align-items: center; gap: .35em; }
+.chip > svg.i, .vote > svg.i, .j-import-x > svg.i { width: 1.1em; height: 1.1em; }
 .filters { display: flex; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 6px; background: rgba(60, 40, 22, .1); font-size: 13px; font-family: var(--font-body); font-weight: 400; color: var(--ink-soft); }
 .tag.bad { background: rgba(179, 48, 42, .15); color: var(--red); }

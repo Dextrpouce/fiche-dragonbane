@@ -80,7 +80,104 @@ const ICONS = {
   library: '<path d="M4 4h3v16H4zM9 4h3v16H9z"/><path d="M14.5 5.2l2.9-.8 3.6 14.6-2.9.7z"/>',
   coin: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c0-1 1-1.6 2.5-1.6s2.5.7 2.5 1.6c0 2.2-5 1-5 3.2 0 1 1.1 1.6 2.5 1.6s2.5-.6 2.5-1.6"/>',
 };
+Object.assign(ICONS, {
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  copy: '<path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/>',
+  send: '<path d="M21 3 10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 21v-5h-5"/>',
+  login: '<path d="M10 4h8v16h-8"/><path d="M3 12h11M10.5 8.5 14 12l-3.5 3.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  flask: '<path d="M9.5 3h5M10.5 3v5.5L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L13.5 8.5V3"/><path d="M7.5 15h9"/>',
+  pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
+  cart: '<path d="M3 4h2.5l2.2 11h10.6L20.5 8H6.7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  image: '<path d="M3.5 5h17v14h-17z"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8"/>',
+  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  lock: '<path d="M5 11h14v10H5z"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/><path d="M12 15v2.5"/>',
+  mask: '<path d="M3 6c3 1.2 6 1.2 9 0s6-1.2 9 0c0 7-3.5 12-9 12S3 13 3 6z"/><path d="M7 10.5c.8-.7 2.2-.7 3 0M14 10.5c.8-.7 2.2-.7 3 0M9 14.5c1.8 1.2 4.2 1.2 6 0"/>',
+  map: '<path d="M3 6l6-2.5 6 2.5 6-2.5v14.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 3.5V18M15 6v14.5"/>',
+  burst: '<path d="M12 2.5l2 5.5 5.5-2-2.5 5 4.5 3-5.5 1 1 5.5-5-3.5-5 3.5 1-5.5-5.5-1L7 11 4.5 6l5.5 2z"/>',
+  chart: '<path d="M4 20h16"/><path d="M6.5 20v-6h3v6M10.5 20V8h3v12M14.5 20v-9h3v9"/>',
+  trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/><path d="M12 14v3M8.5 21h7l-1-4h-5z"/>',
+  thumbUp: '<path d="M7 10.5V20H4v-9.5z"/><path d="M7 10.5l4-7.5c1.4 0 2.3 1.1 2 2.5L12.3 9H19a1.8 1.8 0 0 1 1.8 2.1l-1.3 7.2A2 2 0 0 1 17.5 20H7"/>',
+  thumbDown: '<path d="M7 13.5V4H4v9.5z"/><path d="M7 13.5l4 7.5c1.4 0 2.3-1.1 2-2.5L12.3 15H19a1.8 1.8 0 0 0 1.8-2.1l-1.3-7.2A2 2 0 0 0 17.5 4H7"/>',
+  hammer: '<path d="M13 7.5 4 16.5a2 2 0 0 0 2.8 2.8l9-9"/><path d="M11 5.5l3.5-3 7 7-3 3.5z"/>',
+  box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+  helmet: '<path d="M4 15a8 8 0 0 1 16 0v3H4z"/><path d="M12 7v8M8.5 18v2.5M15.5 18v2.5"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 1.6-2.2-.5-1.4.4-2.8 1.9-2.8H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/>',
+  hourglass: '<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
+});
+// Emojis des boutons remplacés par l'icône dessinée équivalente (les autres emojis restent tels quels)
+const EMOJI_ICONS = {
+  '👑': 'crown', '🗡': 'sword', '⚔': 'sword', '↪': 'login', '🎲': 'd20', '🔒': 'lock', '🎭': 'mask', '🗺': 'map',
+  '📍': 'pin', '📌': 'pin', '✕': 'x', '✗': 'x', '✓': 'check', '💥': 'burst', '📊': 'chart', '🏆': 'trophy', '📨': 'send',
+  '👍': 'thumbUp', '👎': 'thumbDown', '🎒': 'bag', '🔨': 'hammer', '🛡': 'shield', '📦': 'box', '🪖': 'helmet', '🎨': 'palette',
+  '✦': 'star', '✨': 'wand', '⏳': 'hourglass',
+};
+const EMOJI_HEAD = new RegExp(`^\\s*(${Object.keys(EMOJI_ICONS).join('|')})\\uFE0F?\\s*`, 'u');
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+// Une icône pour chaque bouton : un bouton .btn dont le libellé n'a ni pictogramme ni emoji reçoit celle de son libellé
+// (même libellé, même icône partout). Règles dans l'ordre : la première qui correspond au début du libellé l'emporte.
+const BTN_ICONS = [
+  [/^(annuler|fermer|plus tard)/, 'x'],
+  [/^(retour|précédent)/, 'back'],
+  [/^suivant/, 'next'],
+  [/^(se connecter|rejoindre|entrer)/, 'login'],
+  [/^(se déconnecter|quitter|ne plus)/, 'logout'],
+  [/^synchroniser/, 'cloud'],
+  [/^(relancer|recommencer|remettre|nouveau code|par défaut|automatique)/, 'refresh'],
+  [/^(enregistrer|valider|appliquer|terminer|vendu|commencer|choisir|ok\b)/, 'check'],
+  [/^(supprimer|effacer)/, 'trash'],
+  [/^(ajouter|recette|nouveau|nouvelle|créer)/, 'plus'],
+  [/^(dépense|retirer)/, 'minus'],
+  [/^(acheter|récupérer)/, 'cart'],
+  [/^(payer|verser|vendre|rendre|utiliser)/, 'coin'],
+  [/^copier/, 'copy'],
+  [/^(envoyer|renvoyer)/, 'send'],
+  [/^changer l.image/, 'image'],
+  [/^cadrer/, 'expand'],
+  [/^changer de tenue/, 'shield'],
+  [/^(mode libre|modifier|changer)/, 'edit'],
+  [/^(lancer|essayer|dégâts|jet)/, 'd20'],
+  [/^se reposer/, 'moon'],
+  [/^boire/, 'flask'],
+  [/^placer/, 'pin'],
+  [/^afficher plus/, 'chevron'],
+  [/^(configuration|priorités)/, 'gear'],
+  [/^prêter/, 'users'],
+  [/^jouer/, 'd20'],
+  [/^(\d+ )?pvol/, 'bolt'],
+  [/^questions/, 'help'],
+];
+// Le libellé commence ou finit déjà par un pictogramme (emoji, flèche, ✓ ✗ ✦…)
+const HAS_GLYPH = /^[\p{Extended_Pictographic}\p{So}\u2190-\u21ff\u2700-\u27bf]|[\p{Extended_Pictographic}\u2190-\u21ff]$/u;
+const BTN_SEL = 'button, .btn';
+function iconizeButtons(root) {
+  const list = root.matches?.(BTN_SEL) ? [root] : [...(root.querySelectorAll?.(BTN_SEL) || [])];
+  list.forEach((b) => {
+    if (b.querySelector('svg, .crest, img') || b.dataset.noIcon != null) return;
+    const head = [...b.childNodes].find((n) => n.nodeType !== 3 || n.textContent.trim());
+    const emo = head?.nodeType === 3 && head.textContent.match(EMOJI_HEAD);
+    if (emo) { // emoji en tête du libellé → icône
+      head.textContent = head.textContent.slice(emo[0].length);
+      if (head.textContent && !head.textContent.startsWith(' ')) head.textContent = ` ${head.textContent}`;
+      head.before(document.createRange().createContextualFragment(icon(EMOJI_ICONS[emo[1]])));
+      return;
+    }
+    if (!b.matches('.btn')) return;
+    const text = (head?.nodeType === 3 ? head.textContent : b.textContent).trim();
+    if (!text || HAS_GLYPH.test(text)) return;
+    const rule = BTN_ICONS.find(([re]) => re.test(text.toLowerCase()));
+    if (rule) b.insertAdjacentHTML('afterbegin', icon(rule[1]));
+  });
+}
+new MutationObserver((muts) => muts.forEach((m) => {
+  if (m.target.matches?.(BTN_SEL)) iconizeButtons(m.target); // libellé d'un bouton réécrit
+  else m.addedNodes.forEach((n) => n.nodeType === 1 && iconizeButtons(n));
+}))
+  .observe(document.body, { childList: true, subtree: true });
 
 let toastTimer;
 function toast(msg) {
@@ -244,6 +341,12 @@ cloud.setLoginUI(loginDialog);
 
 function confirmDialog(title, text, okLabel, onOk) {
   openDialog({ title, body: `<p>${text}</p>`, actions: [cancel, { label: okLabel, primary: true, onClick: onOk }] });
+}
+
+// PV perdus (et chute à 0 PV) : pour les titres « le plus blessé » et « le plus à terre »
+function noteHurt(c, before) {
+  const lost = before - c.hp.cur;
+  if (lost > 0 && !ui.mjView) hold(TR.note(c, 'hurt', { lost, down: before > 0 && c.hp.cur <= 0 }));
 }
 
 // Jet de mort : un Dragon compte deux réussites, un Démon deux échecs ; trois réussites rendent h PV (D6)
@@ -4321,9 +4424,9 @@ function creationWizard() {
       cls: 'wide wizard',
       body: `<div class="wz-steps">${list.map((s, i) => `<i class="${i < st.step ? 'done' : i === st.step ? 'on' : ''}"></i>`).join('')}</div>${views[id]()}`,
       actions: [
-        st.step ? { label: '← Précédent', cls: 'ghost', onClick: (f) => { read(f); st.step--; draw(); return false; } } : { label: '← Retour', cls: 'ghost', onClick: () => { creationDialog(); return false; } },
+        st.step ? { label: 'Précédent', cls: 'ghost', onClick: (f) => { read(f); st.step--; draw(); return false; } } : { label: 'Retour', cls: 'ghost', onClick: () => { creationDialog(); return false; } },
         'spacer',
-        { label: last ? `${icon('check')} Créer le personnage` : 'Suivant →', primary: true, onClick: (f) => {
+        { label: last ? `${icon('check')} Créer le personnage` : `Suivant ${icon('next')}`, primary: true, onClick: (f) => {
           read(f);
           if (last) { create(); return false; }
           const err = check(); if (err) { toast(err); return false; }
@@ -4427,7 +4530,7 @@ function existingSheetDialog() {
       <div class="fields">${F.num('or', 'Or', '')}${F.num('argent', 'Argent', '')}${F.num('cuivre', 'Cuivre', '')}</div>
       <h3>Personnalité</h3>
       <div class="fields">${F.text('weakness', 'Faiblesse', '', 'full')}${F.text('memento', 'Souvenir', '', 'full')}${F.area('appearance', 'Apparence', '')}</div>`,
-    actions: [{ label: '← Retour', cls: 'ghost', onClick: () => { creationDialog(); return false; } }, 'spacer', { label: `${icon('check')} Créer`, primary: true, onClick: (f) => {
+    actions: [{ label: 'Retour', cls: 'ghost', onClick: () => { creationDialog(); return false; } }, 'spacer', { label: `${icon('check')} Créer`, primary: true, onClick: (f) => {
       const name = f.name.value.trim();
       if (!name) { toast('Donne un nom à ton personnage'); return false; }
       const attrs = Object.fromEntries(R.ATTRS.map((a) => [a.key, clamp(num(f[`a_${a.key}`].value) || 10, 1, 18)]));
@@ -5309,7 +5412,9 @@ const A = {
   // ----- Combat -----
   pool(el) {
     const c = C(); const k = el.dataset.k; const max = k === 'hp' ? R.maxHP(c) : R.maxWP(c);
-    c[k].cur = clamp((+c[k].cur || 0) + +el.dataset.d, 0, max);
+    const before = +c[k].cur || 0;
+    c[k].cur = clamp(before + +el.dataset.d, 0, max);
+    if (k === 'hp') noteHurt(c, before);
     if (k === 'hp' && c.hp.cur > 0) c.death = { succ: 0, fail: 0 };
     commit();
   },
@@ -5329,7 +5434,9 @@ const A = {
           toast(`Armure ${ar} : ${hit ? `−${hit} PV` : 'aucun dégât'}`);
           delta = String(-hit);
         }
+        const before = +c[k].cur || 0;
         c[k].cur = clamp(delta ? c[k].cur + num(delta) : num(f.cur.value), 0, max);
+        if (k === 'hp') noteHurt(c, before);
         if (k === 'hp' && c.hp.cur > 0) c.death = { succ: 0, fail: 0 };
         commit();
       } }],
