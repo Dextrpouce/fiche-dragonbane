@@ -1321,8 +1321,6 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .rk-pts b { font-family: var(--font-title); font-size: 22px; color: var(--gold-dk, #a8781f); }
 .rk-pts small { margin-left: 3px; color: var(--ink-soft); font-size: 12px; }
 .rk-stats { grid-area: stats; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--ink-soft); }
-.rank-titles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.rk-title { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(120, 80, 30, .08); }
 @media (prefers-reduced-motion: reduce) { #trophy-pop .tp-card, #trophy-pop .tp-ico, .tp-card::after { animation: none !important; } }
 
 /* ===== Onglet Groupe : ordre selon l'usage, cartes à la taille de leur contenu ===== */
@@ -1338,14 +1336,10 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .g-accts details > summary, .rank details > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .g-accts details > summary::-webkit-details-marker, .rank details > summary::-webkit-details-marker { display: none; }
 .sum-title { font-family: var(--font-title); font-size: 21px; letter-spacing: .03em; color: var(--red); flex: none; }
-.g-accts .sum-title::after, .rank .rk-more::after { content: ' ▸'; font-family: var(--font-body, inherit); font-size: 13px; color: var(--ink-soft); }
-.g-accts details[open] .sum-title::after, .rank details[open] .rk-more::after { content: ' ▾'; }
+.g-accts .sum-title::after { content: ' ▸'; font-family: var(--font-body, inherit); font-size: 13px; color: var(--ink-soft); }
+.g-accts details[open] .sum-title::after { content: ' ▾'; }
 .g-accts details[open] > summary, .rank details[open] > summary { margin-bottom: 10px; }
 .g-accts .acct-grid .purse-acct { max-width: none; }
-.rk-podium { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
-.rk-chip { font-size: 14px; padding: 3px 10px; border-radius: 999px; background: rgba(120, 80, 30, .08); white-space: nowrap; }
-.rk-chip.me { box-shadow: inset 0 0 0 1px var(--gold); }
-.rk-more { margin-left: auto; }
 /* Montures, véhicules, coffres : 3 par ligne sur grand écran, hauteur selon le contenu */
 .carriers-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items: start; }
 .carriers-grid > .card { margin: 0; }
@@ -1397,7 +1391,6 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 /* Groupe : tuiles cliquables et fenêtres de détail */
 button.ses-title, button.rot, button.rank-row { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
 button.ses-title:hover, button.rot:hover, button.rank-row:hover { filter: brightness(1.04); box-shadow: 0 0 0 2px rgba(200, 150, 30, .35); }
-.rk-chip[role=button] { cursor: pointer; }
 .gd-list { display: flex; flex-direction: column; gap: 4px; }
 .gd-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(120, 80, 30, .07); }
 .gd-row.me { box-shadow: inset 0 0 0 1px var(--gold); }

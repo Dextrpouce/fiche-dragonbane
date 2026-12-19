@@ -3090,21 +3090,15 @@ function rankCard() {
   const rows = rankRows().sort((a, b) => b.points - a.points || b.count - a.count || b.dragons - a.dragons || a.name.localeCompare(b.name, 'fr'));
   if (!rows.length) return '';
   const medal = (i) => ['🥇', '🥈', '🥉'][i] || `<span class="rk-n">${i + 1}</span>`;
-  const top = (k) => rows.reduce((m, x) => ((+x[k] || 0) > (+m?.[k] || 0) ? x : m), null);
-  const titles = rows.length > 1 ? [['🍀', 'Le plus chanceux', 'dragons', 'Dragon'], ['😈', 'Le plus maudit', 'demons', 'Démon'], ['💥', 'Le plus brutal', 'maxDmg', 'dégât', ' en un jet'], ['🎲', 'Le plus assidu', 'rolls', 'jet'], ['📈', 'Le plus studieux', 'ups', 'amélioration']]
-    .map(([ic, lbl, k, unit, more = '']) => { const x = top(k); return x ? `<span class="rk-title">${ic} <b>${lbl}</b> : ${esc(x.name)} <small class="muted">(${x[k]} ${unit}${x[k] > 1 ? 's' : ''}${more})</small></span>` : ''; }).filter(Boolean) : [];
-  const podium = rows.slice(0, 3).map((x, i) => `<span class="rk-chip ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][i]} <b>${esc(x.name)}</b> ${x.points}</span>`).join('');
-  const open = localStorage.getItem('dragonbane.rankOpen') === '1';
+  // Liste toujours visible ; les titres (le plus chanceux…) sont portés par les trophées tournants
   return `<section class="card span-all rank">
-    <details data-keep="dragonbane.rankOpen" ${open ? 'open' : ''}><summary><span class="sum-title">🏆 Classement</span><span class="rk-podium">${podium}</span><span class="small muted rk-more">Voir tout</span></summary>
+    <h2>🏆 Classement</h2>
     <div class="rank-list">${rows.map((x, i) => `<button class="rank-row ${x.me ? 'me' : ''} ${i < 3 ? `top${i + 1}` : ''}" data-act="rankDetail" data-cid="${esc(x.cid)}">
       <span class="rk-pos">${medal(i)}</span>
       <span class="rk-name"><b>${esc(x.name)}</b>${x.player ? `<small>${esc(x.player)}</small>` : ''}</span>
       <span class="rk-pts"><b>${x.points}</b><small>pts</small></span>
       <span class="rk-stats"><span title="Trophées">🏆 ${x.count}</span><span title="Dragons">🐉 ${x.dragons}</span><span title="Démons">👹 ${x.demons}</span><span title="Meilleurs dégâts en un jet">💥 ${x.maxDmg}</span></span>
     </button>`).join('')}</div>
-    ${titles.length ? `<div class="rank-titles">${titles.join('')}</div>` : ''}
-    </details>
     ${shared ? (statsErr ? `<p class="small bad">${esc(statsErr)}</p>` : '') : '<p class="small muted">Partage le groupe pour te comparer aux autres joueurs (onglet Groupe › partage).</p>'}
   </section>`;
 }
