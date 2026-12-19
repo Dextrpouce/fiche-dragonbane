@@ -5575,7 +5575,7 @@ const A = {
         c.pendingMarks = (+c.pendingMarks || 0) + n;
         c.marksDay = TR.todayKey(); // les coches de fin de séance appartiennent à cette séance
         logEntry(c, `Fin de séance : ${n} coche${n > 1 ? 's' : ''} à placer`, { type: 'marks', n });
-        hold(TR.note(c, 'session'));
+        hold(TR.note(c, 'session', { ans: R.SESSION_QUESTIONS.map((_, i) => !!f[`q${i}`].checked && !(i === 0 && ui.guest) && !(i === 4 && overcome)), overcome }));
         if (ui.guest) { commit(); toast(`${n} coche${n > 1 ? 's' : ''} pour ${c.name} : son joueur les placera`); return; }
         ui.tab = 'prog';
         commit();

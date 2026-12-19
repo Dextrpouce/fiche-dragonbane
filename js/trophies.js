@@ -21,6 +21,7 @@ export const GROUPS = [
   ['magie', 'Magie'],
   ['prog', 'Progression'],
   ['vie', 'Vie d’aventurier'],
+  ['fin', 'Fins de séance'],
 ];
 
 export const TROPHIES = [
@@ -62,6 +63,17 @@ export const TROPHIES = [
   { id: 'rolls500', g: 'prog', icon: '🎖️', name: 'Légende de la table', desc: '500 jets de D20.', tier: 'argent', ...at('rolls', 500) },
 
   { id: 'rest10', g: 'vie', icon: '🛏️', name: 'Increvable', desc: '10 repos longs.', tier: 'bronze', ...at('rests', 10) },
+  { id: 'present5', g: 'fin', icon: '🪑', name: 'Fidèle au poste', desc: 'Présent à 5 séances.', tier: 'bronze', ...at('sPresent', 5) },
+  { id: 'present20', g: 'fin', icon: '🏛️', name: 'Pilier de la table', desc: 'Présent à 20 séances.', tier: 'argent', ...at('sPresent', 20) },
+  { id: 'explore5', g: 'fin', icon: '🧭', name: 'Explorateur', desc: 'Explorer 5 nouveaux lieux.', tier: 'bronze', ...at('sExplore', 5) },
+  { id: 'explore15', g: 'fin', icon: '🗺️', name: 'Cartographe', desc: 'Explorer 15 nouveaux lieux.', tier: 'argent', ...at('sExplore', 15) },
+  { id: 'foes5', g: 'fin', icon: '🗡️', name: 'Tueur de monstres', desc: 'Vaincre des adversaires dangereux à 5 séances.', tier: 'bronze', ...at('sFoes', 5) },
+  { id: 'foes15', g: 'fin', icon: '🐲', name: 'Fléau des ténèbres', desc: 'Vaincre des adversaires dangereux à 15 séances.', tier: 'argent', ...at('sFoes', 15) },
+  { id: 'clever5', g: 'fin', icon: '🦊', name: 'Fine mouche', desc: 'Surmonter un obstacle sans la force à 5 séances.', tier: 'bronze', ...at('sClever', 5) },
+  { id: 'clever15', g: 'fin', icon: '🕊️', name: 'Diplomate', desc: 'Surmonter un obstacle sans la force à 15 séances.', tier: 'argent', ...at('sClever', 15) },
+  { id: 'weak5', g: 'fin', icon: '🍷', name: 'Faible chair', desc: 'Céder à ta faiblesse à 5 séances.', tier: 'bronze', ...at('sWeak', 5) },
+  { id: 'redeem', g: 'fin', icon: '😇', name: 'Rédemption', desc: 'Surmonter ta faiblesse.', tier: 'or', ...at('sOvercome', 1) },
+  { id: 'slam', g: 'fin', icon: '🌟', name: 'Séance parfaite', desc: 'Présent, nouveau lieu, adversaire vaincu et obstacle surmonté sans la force : tout en une séance.', tier: 'argent', ...flag('slam') },
   { id: 'session10', g: 'vie', icon: '🗓️', name: 'Vétéran', desc: '10 fins de séance.', tier: 'argent', ...at('sessions', 10) },
   { id: 'rich', g: 'vie', icon: '💰', name: 'Riche comme Crésus', desc: 'Avoir 100 pièces d’or dans ta bourse.', tier: 'argent', test: (s, c) => cuOf(c.money) >= 10000, prog: (s, c) => [Math.min(100, Math.floor(cuOf(c.money) / 100)), 100] },
 ];
@@ -135,7 +147,14 @@ export function note(c, kind, e = {}) {
   if (kind === 'revived') inc(s, 'revived');
   if (kind === 'rest') inc(s, 'rests');
   if (kind === 'potion') { inc(s, 'potions'); inc(s, 'dPotions'); }
-  if (kind === 'session') inc(s, 'sessions');
+  if (kind === 'session') {
+    // e : { ans: [participé, exploré, adversaires, sans la force, faiblesse], overcome }
+    inc(s, 'sessions');
+    const a = e.ans || [];
+    ['sPresent', 'sExplore', 'sFoes', 'sClever', 'sWeak'].forEach((k, i) => { if (a[i]) inc(s, k); });
+    if (e.overcome) inc(s, 'sOvercome');
+    if (a[0] && a[1] && a[2] && a[3]) s.slam = true;
+  }
   return check(c);
 }
 
