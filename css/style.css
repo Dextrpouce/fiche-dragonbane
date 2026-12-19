@@ -1361,23 +1361,40 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .carrier-add:hover { background: rgba(255, 255, 255, .07); border-color: rgba(236, 210, 160, .6); }
 .carrier-add .i { width: 22px; height: 22px; }
 
-/* Groupe : titres de la séance du jour */
-.ses-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-.ses-title { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(120, 80, 30, .08); border: 1px solid rgba(120, 80, 30, .14); }
-.ses-ico { font-size: 28px; line-height: 1; }
-.ses-txt { display: flex; flex-direction: column; min-width: 0; }
-.ses-txt small { font-size: 12px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
-.ses-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ses-txt span { font-size: 12.5px; color: var(--ink-soft); }
-
-/* Groupe : trophées tournants */
-.rot { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(200, 150, 30, .45); background: linear-gradient(135deg, rgba(236, 190, 70, .22), rgba(236, 190, 70, .05)); }
-.rot.me { box-shadow: 0 0 0 2px var(--gold); }
-.rot-ico { font-size: 30px; line-height: 1; filter: drop-shadow(0 0 5px rgba(236, 197, 109, .6)); }
-.rot-txt { display: flex; flex-direction: column; min-width: 0; }
-.rot-txt small { font-size: 12px; color: #8a5d10; }
-.rot-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rot-txt span { font-size: 12.5px; color: var(--ink-soft); }
+/* Groupe : la course aux trophées (trophée, détenteur, gagnant du titre aujourd'hui) */
+.race-head { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px; padding: 0 11px 4px; font-size: 12px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
+.race.live .race-head { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.25fr); }
+.race-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+.race.live .race-row { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.25fr); }
+.race-list { display: flex; flex-direction: column; gap: 6px; }
+.race-row { border-radius: 10px; border: 1px solid rgba(200, 150, 30, .4); background: linear-gradient(135deg, rgba(236, 190, 70, .2), rgba(236, 190, 70, .04)); }
+.race-row.me { box-shadow: 0 0 0 2px var(--gold); }
+.race-main, .race-today { font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 10px; padding: 7px 10px; min-height: 48px; cursor: pointer; min-width: 0; }
+.race-main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.race-today { display: flex; flex-direction: column; justify-content: center; border-left: 1px dashed rgba(200, 150, 30, .45); border-radius: 0 10px 10px 0; }
+.race-today[disabled] { cursor: default; }
+.race-main:hover, .race-today:not([disabled]):hover { background: rgba(236, 190, 70, .18); }
+.race-tr, .race-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.race-ico { font-size: 24px; line-height: 1; flex: none; filter: drop-shadow(0 0 4px rgba(236, 197, 109, .6)); }
+.race-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.race-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-txt small { font-size: 12.5px; color: var(--ink-soft); }
+.race-tr .race-txt small { color: #7a5008; }
+.race-none { color: var(--ink-soft); }
+.race-lbl { display: none; font-size: 11.5px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+.crest.tiny { width: 28px; height: 28px; font-size: 14px; }
+.race-chip { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.race-chip.keep { background: rgba(61, 110, 58, .16); color: #2d5a2a; }
+.race-chip.tie { background: rgba(201, 149, 47, .24); color: #6e4a08; }
+.race-chip.take { background: rgba(179, 48, 42, .15); color: #8e2620; }
+/* Téléphone : « Aujourd'hui » passe sous le trophée */
+@media (max-width: 560px) {
+  .race-head { display: none; }
+  .race.live .race-row { grid-template-columns: minmax(0, 1fr); }
+  .race-today { border-left: 0; border-top: 1px dashed rgba(200, 150, 30, .45); border-radius: 0 0 10px 10px; padding-top: 5px; min-height: 0; }
+  .race-lbl { display: block; }
+  .race-tr .race-txt b { white-space: normal; }
+}
 
 /* Combat : potions et remèdes */
 .potion { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px dashed var(--line); }
@@ -1389,8 +1406,8 @@ dialog.dice3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; 
 .pot-n { font-family: var(--font-title); font-size: 18px; color: var(--ink-soft); white-space: nowrap; }
 
 /* Groupe : tuiles cliquables et fenêtres de détail */
-button.ses-title, button.rot, button.rank-row { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
-button.ses-title:hover, button.rot:hover, button.rank-row:hover { filter: brightness(1.04); box-shadow: 0 0 0 2px rgba(200, 150, 30, .35); }
+button.rank-row { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+button.rank-row:hover { filter: brightness(1.04); box-shadow: 0 0 0 2px rgba(200, 150, 30, .35); }
 .gd-list { display: flex; flex-direction: column; gap: 4px; }
 .gd-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(120, 80, 30, .07); }
 .gd-row.me { box-shadow: inset 0 0 0 1px var(--gold); }

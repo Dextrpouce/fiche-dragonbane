@@ -858,8 +858,7 @@ function viewGroupe(c) {
     <div class="span-all carriers-grid">${carriers}<button class="carrier-add" data-act="gAddCarrier">${icon('plus')}<span>Monture, véhicule ou coffre</span></button></div>
     ${requestsCard(g)}
     ${saleCard(g)}
-    ${sessionCard()}
-    ${rotatingCard()}
+    ${raceCard()}
     ${rankCard()}
     ${group.shared ? shareCard() : ''}
     <div class="span-all hist-link"><button class="btn ghost small" data-act="history">${icon('history')} Historique des modifications</button></div>
@@ -3062,29 +3061,51 @@ function rankRows() {
   const others = shared ? statsList.filter((x) => x.uid !== cloud.uid() && members[x.uid] && !ids.has(x.cid)).map((x) => ({ ...x, player: members[x.uid] || x.player || '' })) : [];
   return [...mine, ...others];
 }
-// Séance du jour : titres pour le plus chanceux, le pire malchanceux, le gros bill…
-function sessionCard() {
-  const day = TR.todayKey();
-  const rows = rankRows().filter((x) => x.day === day && TR.active(x));
-  if (!rows.length) return '';
-  const tiles = TR.SESSION_TITLES.map(([ic, lbl, val, txt, rotOnly], ti) => {
-    if (rotOnly) return '';
-    const best = rows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
-    return best ? `<button class="ses-title" data-act="sesDetail" data-t="${ti}" title="Voir tout le monde"><span class="ses-ico">${ic}</span><span class="ses-txt"><small>${lbl}</small><b>${esc(best.x.name)}</b><span>${esc(txt(best.x))}</span></span></button>` : '';
-  }).filter(Boolean).join('');
-  return tiles ? `<section class="card span-all session-rank"><h2>🎲 Séance du jour</h2><div class="ses-grid">${tiles}</div><div class="add-row"><button class="btn ghost small" data-act="sesTable">📊 Tableau de la séance</button></div></section>` : '';
+// Visage d'un personnage : la vignette publiée dans la liste du groupe, sinon celle de mon portrait, sinon l'initiale
+function faceOf(x) {
+  const mine = x?.me ? store.list().find((c) => c.id === x.cid) : null;
+  const src = (group.shared && G().roster?.[x?.cid]?.thumb) || (mine ? rosterThumb(mine) : '') || '';
+  return src ? `<span class="crest tiny photo" style="background-image:url('${src}')"></span>` : `<span class="crest tiny">${esc((x?.name || '?').trim().charAt(0).toUpperCase())}</span>`;
 }
-// Trophées tournants : qui détient le Trèfle d'or, le Chat noir… (le plus de titres de séance gagnés)
-function rotatingCard() {
+// Course aux trophées : chaque trophée tournant, son détenteur, et qui gagne le titre aujourd'hui (une seule carte)
+function raceCard() {
+  const day = TR.todayKey();
   const rows = rankRows(); const byId = Object.fromEntries(rows.map((x) => [x.cid, x]));
-  const tiles = TR.rotating(rows).map(({ ti, holder, wins }) => {
-    if (!holder || !byId[holder]) return '';
-    const [ic, name] = TR.ROTATING[ti]; const [, title] = TR.SESSION_TITLES[ti];
-    const n = wins[holder]; const next = Object.entries(wins).filter(([cid]) => cid !== holder && byId[cid]).sort((a, b) => b[1] - a[1])[0];
-    return `<button class="rot ${byId[holder].me ? 'me' : ''}" data-act="rotDetail" data-t="${ti}" title="Voir le détail"><span class="rot-ico">${ic}</span><span class="rot-txt"><small>${esc(name)} · ${esc(title.toLowerCase())}</small><b>${esc(byId[holder].name)}</b>
-      <span>${n} séance${n > 1 ? 's' : ''}${next ? ` · talonné par ${esc(byId[next[0]].name)} (${next[1]})` : ''}</span></span></button>`;
-  }).join('');
-  return tiles ? `<section class="card span-all rotating"><h2>🏅 Trophées tournants</h2><p class="small muted">Chaque titre de séance compte : le trophée va à qui l’a gagné le plus de fois, et passe à un autre dès qu’il est dépassé.</p><div class="ses-grid">${tiles}</div></section>` : '';
+  const todayRows = rows.filter((x) => x.day === day && TR.active(x));
+  const live = todayRows.length > 0;
+  const who = (x, sub) => `<span class="race-who">${faceOf(x)}<span class="race-txt"><b>${esc(x.name)}</b><small>${sub}</small></span></span>`;
+  const lines = TR.rotating(rows).map(({ ti, holder, wins, history }) => {
+    const [, lbl, val, txt, rotOnly] = TR.SESSION_TITLES[ti]; const [, name] = TR.ROTATING[ti];
+    const h = holder && byId[holder] ? byId[holder] : null;
+    const best = rotOnly ? null : todayRows.map((x) => ({ x, v: val(x) })).filter((o) => o.v > 0).sort((a, b) => b.v - a.v)[0];
+    if (!h && !best) return '';
+    // Pastille : ce que la séance d'aujourd'hui change pour ce trophée
+    let chip = '';
+    const last = history[history.length - 1];
+    if (best && h && last?.day === day) {
+      const prev = history[history.length - 2]?.holder;
+      const w = best.x.cid;
+      if (w === holder) chip = prev !== holder ? `<span class="race-chip take">le prend</span>` : `<span class="race-chip keep">le garde</span>`;
+      else if ((wins[w] || 0) === (wins[holder] || 0)) chip = `<span class="race-chip tie">égalise</span>`;
+    }
+    const n = h ? wins[holder] : 0;
+    const today = best ? who(best.x, `${esc(txt(best.x))}${chip ? ` ${chip}` : ''}`) : '<span class="race-none">—</span>';
+    return `<div class="race-row ${h?.me ? 'me' : ''}">
+      <button class="race-main" data-act="rotDetail" data-t="${ti}" title="Voir le détail du trophée">
+        <span class="race-tr"><span class="race-ico">${TR.ROTATING[ti][0]}</span><span class="race-txt"><b>${esc(name)}</b><small>${esc(lbl.toLowerCase())}</small></span></span>
+        ${h ? who(h, `${n} séance${n > 1 ? 's' : ''}`) : '<span class="race-none">—</span>'}
+      </button>
+      ${live ? `<button class="race-today" ${best ? `data-act="sesDetail" data-t="${ti}" title="Voir tout le monde aujourd’hui"` : 'disabled'}><small class="race-lbl">Aujourd’hui</small>${today}</button>` : ''}
+    </div>`;
+  }).filter(Boolean).join('');
+  if (!lines) return '';
+  return `<section class="card span-all race ${live ? 'live' : ''}">
+    <h2>🏅 La course aux trophées</h2>
+    <p class="small muted">Le trophée va à qui a gagné le titre le plus de séances${live ? ', et la dernière colonne dit qui le gagne aujourd’hui' : ''}.</p>
+    <div class="race-head" aria-hidden="true"><span>Trophée</span><span>Détenteur</span>${live ? '<span>Aujourd’hui</span>' : ''}</div>
+    <div class="race-list">${lines}</div>
+    ${live ? '<div class="add-row"><button class="btn ghost small" data-act="sesTable">📊 Tableau de la séance</button></div>' : ''}
+  </section>`;
 }
 // Une ligne des fenêtres de détail du groupe : rang, nom (joueur), valeur
 const detRow = (x, i, val, muted = false) => `<div class="gd-row ${x?.me ? 'me' : ''} ${muted ? 'muted' : ''}"><span class="gd-pos">${muted ? '' : ['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="gd-name"><b>${esc(x?.name || '?')}</b>${x?.player ? `<small>${esc(x.player)}</small>` : ''}</span><span class="gd-val">${esc(val)}</span></div>`;
@@ -3885,7 +3906,11 @@ function rosterThumb(ch) {
   const key = `${ch.portrait.length}:${ch.portrait.slice(-48)}`;
   if (rosterThumbs.has(key)) return rosterThumbs.get(key);
   rosterThumbs.set(key, null);
-  shrinkImage(ch.portrait).then((t) => { rosterThumbs.set(key, t); publishRoster(); }).catch(() => rosterThumbs.set(key, ''));
+  shrinkImage(ch.portrait).then((t) => {
+    rosterThumbs.set(key, t); publishRoster();
+    // La course aux trophées montre aussi la vignette (même sans groupe partagé)
+    if (ui.tab === 'groupe' && !dlg.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
+  }).catch(() => rosterThumbs.set(key, ''));
   return null;
 }
 // Chaque appareil annonce au groupe ses personnages (nom, joueur, peuple, métier, vignette) :
