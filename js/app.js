@@ -3800,7 +3800,22 @@ function creationWizard() {
   const profSkills = () => (isMage() ? R.SCHOOLS[st.school].skills : R.PROF[st.prof].skills);
   const need = () => 6 + ageOf().free;
   const dice = (expr) => (realDice() ? null : R.rollExpr(expr).total);
-  const rollBtn = (what, label) => `<button type="button" class="btn small ghost" data-wz="${what}">${icon('d20')} ${label}</button>`;
+  const rollBtn = (what, label) => `<button type="button" class="btn small ghost" data-wz="${what}">${icon('d20')} ${label}</button>${lastRoll(what)}`;
+  // Le dernier tirage, à côté de son bouton : les dés tirés (les dés 3D viennent s'y poser), par groupe (lot, rations, argent…)
+  const lastRoll = (what) => (st.last?.k === what ? `<span class="wz-last">${st.last.groups.map((g) => `<span class="wz-lg">${g.label ? `<small>${g.label}</small>` : ''}${g.dice.map((d) => dieEl(d.f, d.v, 'small')).join('')}</span>`).join('')}</span>` : '');
+  // Tirage : les dés 3D partent du bouton, roulent, puis se posent dans les cases du résultat ; sans dés 3D, le résultat s'affiche tout de suite.
+  // apply() : change l'assistant selon le tirage (déjà fait) ; groups : les dés tirés ; slots : où se posent les dés (par défaut à côté du bouton, .wz-last)
+  const roll3d = (b, groups, apply, slots = '.wz-last .die') => {
+    const dice = groups.flatMap((g) => g.dice.map((d) => ({ sides: d.f, value: d.v })));
+    const done = () => { apply(); st.last = slots === '.wz-last .die' && groups.length ? { k: b.dataset.wz, groups } : null; draw(); };
+    if (!dice.length || !D3.enabled() || !D3.canRoll(dice)) { done(); return; }
+    st.rolling = true;
+    let landed = false;
+    D3.roll(dice, () => { landed = true; st.rolling = false; done(); return [...dlg.querySelectorAll(slots)]; }, C()?.dice3d, dice.map(() => b))
+      .catch(() => { st.rolling = false; if (!landed) done(); });
+  };
+  const die1 = (f, v) => ({ f, v });
+  const exprDice = (res) => (res?.dice || []).map((d) => die1(d.f, d.v));
   const defaultTrained = () => { st.trained = new Set(isMage() ? [st.school] : []); };
 
   const views = {
@@ -3992,24 +4007,38 @@ function creationWizard() {
         } },
       ],
       onOpen: (f) => {
-        const redraw = () => { read(f); draw(); };
+        const redraw = () => { read(f); st.last = null; draw(); }; // choix à la main : l'ancien tirage ne compte plus
         f.querySelectorAll('select').forEach((s) => { if (['kin', 'prof', 'school', 'ability', 'age'].includes(s.name)) s.onchange = redraw; });
         f.querySelectorAll('[data-wz]').forEach((b) => {
           const k = b.dataset.wz;
           const run = () => {
             read(f);
-            if (k === 'kin') st.kin = CD.KIN_ROLL[R.d(12) - 1];
-            if (k === 'prof') { const p = CD.PROF_ROLL[R.d(10) - 1]; if (p !== st.prof) { st.prof = p; defaultTrained(); st.gear = null; st.weaponPick = {}; } }
-            if (k === 'age') st.age = CD.AGE_ROLL[R.d(6) - 1];
+            if (st.rolling) return; // un tirage roule déjà
+            // Tirages aux dés (3D si activés) : le résultat s'applique quand les dés s'arrêtent
+            if (k === 'kin') { const v = R.d(12); roll3d(b, [{ dice: [die1(12, v)] }], () => { st.kin = CD.KIN_ROLL[v - 1]; }); return; }
+            if (k === 'prof') { const v = R.d(10); roll3d(b, [{ dice: [die1(10, v)] }], () => { const p = CD.PROF_ROLL[v - 1]; if (p !== st.prof) { st.prof = p; defaultTrained(); st.gear = null; st.weaponPick = {}; } }); return; }
+            if (k === 'age') { const v = R.d(6); roll3d(b, [{ dice: [die1(6, v)] }], () => { st.age = CD.AGE_ROLL[v - 1]; }); return; }
+            if (k === 'attr') {
+              const d4 = [R.d(6), R.d(6), R.d(6), R.d(6)]; const drop = d4.indexOf(Math.min(...d4));
+              roll3d(b, [{ dice: d4.map((v) => die1(6, v)) }], () => { st.pending = { dice: d4, drop, total: d4.reduce((a, v) => a + v, 0) - d4[drop] }; }, '.wz-roll .dice .die');
+              return;
+            }
+            if (k === 'gear' || k === 'reroll') {
+              const set0 = k === 'gear' ? null : CD.GEAR_SETS[st.prof][st.gear];
+              const r = k === 'gear' ? R.d(6) : 0, gear = k === 'gear' ? (r <= 2 ? 0 : r <= 4 ? 1 : 2) : st.gear;
+              const set = set0 || CD.GEAR_SETS[st.prof][gear];
+              const food = realDice() ? null : R.rollExpr(set.food), silver = realDice() ? null : R.rollExpr(set.silver);
+              const groups = [...(k === 'gear' ? [{ label: 'Lot', dice: [die1(6, r)] }] : []), ...(food ? [{ label: 'Rations', dice: exprDice(food) }, { label: 'Argent', dice: exprDice(silver) }] : [])];
+              roll3d(b, groups, () => {
+                if (k === 'gear') { st.gear = gear; st.weaponPick = {}; }
+                st.food = food?.total ?? null; st.silver = silver?.total ?? null;
+              });
+              return;
+            }
             if (k === 'name') st.name = pickOne(CD.NAMES[st.kin]);
             if (k === 'nick') st.nick = pickOne(CD.NICKNAMES[st.prof]);
             if (k === 'manual') { st.manualAttrs = b.checked; st.pending = null; }
-            if (k === 'attr') { const d4 = [R.d(6), R.d(6), R.d(6), R.d(6)]; const drop = d4.indexOf(Math.min(...d4)); st.pending = { dice: d4, drop, total: d4.reduce((a, v) => a + v, 0) - d4[drop] }; }
             if (k === 'attrReset') { R.ATTRS.forEach((a) => { st.attrs[a.key] = null; }); st.pending = null; st.swapped = false; st.swapSel = null; }
-            if (k === 'gear' || k === 'reroll') {
-              if (k === 'gear') { const r = R.d(6); st.gear = r <= 2 ? 0 : r <= 4 ? 1 : 2; st.weaponPick = {}; }
-              const set = CD.GEAR_SETS[st.prof][st.gear]; st.food = dice(set.food); st.silver = dice(set.silver);
-            }
             if (k === 'weak') st.weakness = pickOne(CD.WEAKNESSES);
             if (k === 'mem') st.memento = pickOne(CD.MEMENTOS);
             if (k === 'look') { const t = pickOne(CD.APPEARANCES); st.appearance = st.appearance ? `${st.appearance}. ${t}` : t; }
@@ -4031,7 +4060,7 @@ function creationWizard() {
         f.querySelectorAll('[data-sk]').forEach((x) => { x.onchange = () => { if (x.checked) st.trained.add(x.dataset.sk); else st.trained.delete(x.dataset.sk); draw(); }; });
         f.querySelectorAll('[data-tr]').forEach((x) => { x.onchange = () => { if (x.checked) st.tricks.add(x.dataset.tr); else st.tricks.delete(x.dataset.tr); draw(); }; });
         f.querySelectorAll('[data-sp]').forEach((x) => { x.onchange = () => { if (x.checked) st.spells.add(x.dataset.sp); else st.spells.delete(x.dataset.sp); draw(); }; });
-        f.querySelectorAll('[name=gear]').forEach((x) => { x.onchange = () => { read(f); st.gear = +x.value; st.weaponPick = {}; const set = CD.GEAR_SETS[st.prof][st.gear]; if (!realDice()) { st.food = dice(set.food); st.silver = dice(set.silver); } else { st.food = null; st.silver = null; } draw(); }; });
+        f.querySelectorAll('[name=gear]').forEach((x) => { x.onchange = () => { read(f); st.last = null; st.gear = +x.value; st.weaponPick = {}; const set = CD.GEAR_SETS[st.prof][st.gear]; if (!realDice()) { st.food = dice(set.food); st.silver = dice(set.silver); } else { st.food = null; st.silver = null; } draw(); }; });
       },
     });
   };
@@ -5650,7 +5679,7 @@ function adviceDialog() {
       ${others.length ? `<p class="small muted advice-sub">Autres bonnes options</p><div class="advice-list">${others.map((x) => row(x)).join('')}</div>` : ''}
       ${rest.length ? `<details class="advice-more"><summary class="small">Toutes les autres compétences (${rest.length})</summary><div class="advice-list">${rest.map((x) => row(x)).join('')}</div></details>` : ''}
       <p class="small center advice-count"></p>
-      <p class="small muted">Le pourcentage est la chance du jet d’amélioration (D20 au-dessus du niveau). Le conseil préfère les compétences faciles à monter, celles que tu as lancées cette séance, tes armes et leurs dégâts, tes voies prioritaires (ton métier par défaut) et les seuils (12 ouvre des capacités héroïques, 18 en donne une). En mode Progression, touche ☆ pour marquer un objectif.</p>`,
+      `,
     onOpen: (form) => {
       update(form);
       form.onclick = (e) => {

@@ -960,6 +960,11 @@ body.no-scroll { overflow: hidden; }
 .wz-info p { margin: 3px 0; }
 .wz-roll { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
 .wz-roll .dice { display: flex; gap: 4px; }
+/* Assistant : le dernier tirage à côté de son bouton (les dés 3D viennent s'y poser) */
+.wz-last { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wz-lg { display: inline-flex; align-items: center; gap: 4px; }
+.wz-lg small { color: var(--ink-soft); font-size: 12px; }
+.wz-last .die.small { width: 38px; height: 38px; font-size: 17px; }
 .wz-attrs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
 button.wz-attr { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1px solid rgba(120, 90, 40, .35); border-radius: 10px; background: #fffaf0; font: inherit; color: inherit; cursor: pointer; }
 button.wz-attr span { font-family: var(--font-title); color: var(--red); }
