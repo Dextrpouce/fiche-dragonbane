@@ -3048,6 +3048,26 @@ function askDie(title, text, faces, onValue) {
     onOpen: (f) => f.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { dlg.close(); onValue(+b.dataset.v); }; }),
   });
 }
+// Total de dégâts lancé à la main : champ de saisie, puis lecture (null, avec un message, si le total est impossible)
+const realDmgField = (expr) => {
+  const g = R.exprRange(expr);
+  return `<div class="field"><label for="real-dmg">Total de tes dés (${esc(expr)})</label><input type="number" id="real-dmg" name="total" min="${g?.min ?? 0}" ${g ? `max="${g.max}"` : ''} step="1" inputmode="numeric" placeholder="${g ? `${g.min} à ${g.max}` : ''}"></div>`;
+};
+function readRealDmg(input, expr) {
+  const g = R.exprRange(expr); const v = input.value.trim() === '' ? NaN : +input.value;
+  if (!Number.isInteger(v) || v < (g?.min ?? 0) || v > (g?.max ?? Infinity)) {
+    toast(g ? `Avec ${expr}, le total va de ${g.min} à ${g.max}` : 'Indique le total de tes dés');
+    input.focus(); input.select();
+    return null;
+  }
+  return { total: v, dice: [], flat: 0, max: v, detail: 'Résultat de tes dés' };
+}
+// Trophées : au total maximum, on sait que chaque dé a fait sa meilleure valeur
+function noteRealDmg(c, res, expr, crit = false) {
+  const g = R.exprRange(expr);
+  if (!ui.mjView) hold(TR.note(c, 'dmg', { res: { ...res, dice: g && res.total === g.max ? g.best : [] }, crit }));
+  commit(false);
+}
 const DMG_MS = 850;
 
 function openRoll({ title, target, attr = null, skill = null, weapon = null, onResult = null, note = '', noPush = false, once = false, extra = [], boons = [], dmgOptions = null, next = null, noReal = false }) {
@@ -3062,6 +3082,8 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
   const dmgOpts = weapon ? (dmgOptions || damageOptions(c, weapon, false)) : [];
   const st = { boons: boosts.length ? 1 : 0, banes: reasons.length ? 1 : 0, res: null, pushed: false, dmg: null, msg: '', rolling: false, dmgRolling: false };
   const opts = () => (st.res?.dragon ? critOptions(dmgOpts) : dmgOpts); // Dragon en attaque : dés doublés proposés d'abord
+
+  const asking = () => st.ask && st.res && st.ask.res === st.res; // total de dégâts attendu (vrais dés), pour ce jet seulement
 
   const draw = () => {
     // Pendant que les dés roulent, on cache le verdict et tout ce qui en dépend
@@ -3096,6 +3118,7 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
         ${!r && !rolling && realDice() && !noReal ? realD20Btns() : ''}
         ${st.msg && !st.rolling && !st.dmgRolling ? `<p class="small center">${st.msg}</p>` : ''}
         ${st.dmg ? (st.heal ? `<div class="heal-wrap">${dmgBox(st.dmg, st.dmgRolling, 'PV récupérés')}</div>` : `<div class="${st.dmgCrit ? 'dmg-crit' : ''}">${dmgBox(st.dmg, st.dmgRolling, st.dmgCrit ? '💥 Dégâts critiques' : 'Dégâts')}</div>`) : ''}
+        ${asking() ? `<div class="real-dmg">${realDmgField(st.ask.expr)}<button type="button" class="btn gold" data-r="realDmg">Valider</button></div>` : ''}
       </div>
       ${canPush ? `<div class="push"><p class="small"><b>Forcer le jet ?</b> Relance en acceptant un état :</p><div class="conds small">${free.map((a) => `<button class="cond-chip" data-r="push" data-k="${a.key}"><b>${a.cond}</b><small>${a.key}</small></button>`).join('')}</div></div>` : ''}
       ${weapon && r?.success ? `<div class="dmg-opts">${opts().map((o, i) => `<button class="btn gold ${i ? 'small' : ''} ${o.crit ? 'crit' : ''}" data-r="dmg" data-o="${i}" ${(o.wp && c.wp.cur < o.wp) || st.dmgRolling ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>` : ''}
@@ -3106,6 +3129,11 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
           : `<button class="btn ${next && r?.success ? 'ghost' : ''}" data-r="roll" ${st.rolling || st.dmgRolling ? 'disabled' : ''}>${icon('d20')} ${r ? 'Nouveau jet' : 'Lancer'}</button>`}
       </div>
     </div>`;
+    const dmgInput = dlg.querySelector('.real-dmg input');
+    if (dmgInput) {
+      dmgInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); dlg.querySelector('[data-r="realDmg"]').click(); } };
+      dmgInput.focus();
+    }
     // l'image des dés fait comme le bouton « Lancer » / « Nouveau jet » quand il est là
     const mainBtn = dlg.querySelector('.dlg-actions [data-r="roll"], .dlg-actions [data-r="again"]');
     dlg.querySelector('.roll-zone > .dice')?.classList.toggle('tap', !!mainBtn && !mainBtn.disabled);
@@ -3188,11 +3216,18 @@ function openRoll({ title, target, attr = null, skill = null, weapon = null, onR
         c.wp.cur -= o.wp; commit(false);
       }
       const wpMsg = o.name ? `${esc(o.name)} : −${o.wp} PVol (il t’en reste ${c.wp.cur}). ` : '';
-      if (realDice() && !noReal) { st.dmg = null; st.msg = `${wpMsg}Dégâts : lance <b>${esc(o.expr)}</b> avec tes dés.`; } else {
+      if (realDice() && !noReal) { st.dmg = null; st.ask = { res: st.res, expr: o.expr }; st.msg = `${wpMsg}Dégâts : lance <b>${esc(o.expr)}</b> avec tes dés et indique le total.`; } else {
         st.dmg = R.rollExpr(o.expr); st.dmgRolling = true;
         if (!ui.mjView) hold(TR.note(c, 'dmg', { res: st.dmg, crit: !!o.crit }));
         st.msg = wpMsg;
       }
+    }
+    if (k === 'realDmg') {
+      if (!asking()) return;
+      const res = readRealDmg(dlg.querySelector('.real-dmg input'), st.ask.expr);
+      if (!res) return;
+      noteRealDmg(c, res, st.ask.expr, st.dmgCrit);
+      st.dmg = res; st.ask = null; st.msg = '';
     }
     if (k === 'next') { next.onClick(); return; }
     draw();
@@ -5668,8 +5703,20 @@ const A = {
   },
   damage(el) {
     const c = C(); const w = c.weapons[+el.dataset.i];
-    const bonus = w.bonus ? R.damageBonus(c.attrs[w.bonus]) : '';
-    freeRoll(`${w.damage}${bonus ? `+${bonus}` : ''}`);
+    const { expr } = damageOptions(c, w, false)[0]; // arme + magie + bonus, comme affiché sur la carte
+    if (!realDice()) { freeRoll(expr); return; }
+    openDialog({
+      title: `Dégâts — ${w.name}`,
+      body: `<p>Lance <b>${esc(expr)}</b> avec tes dés et indique le total.</p>${realDmgField(expr)}`,
+      actions: [cancel, { label: 'Valider', primary: true, onClick: (f) => {
+        const res = readRealDmg(f.elements.total, expr);
+        if (!res) return false;
+        noteRealDmg(c, res, expr);
+        openDialog({ title: `Dégâts — ${w.name}`, body: `<div class="dmg-wrap">${dmgBox(res, false, '', true)}</div>`, actions: [closeBtn] });
+        return false;
+      } }],
+      onOpen: (f) => { f.noValidate = true; f.elements.total.focus(); },
+    });
   },
   editWeapon(el) { editWeapon(+el.dataset.i); },
   sneak(el) { sneakAttack(+el.dataset.i); },

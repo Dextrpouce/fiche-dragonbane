@@ -954,6 +954,8 @@ body.no-scroll { overflow: hidden; }
 .heal-wrap .dmg-total { color: var(--green); }
 .real-toggle { justify-content: center; margin: 2px auto 6px; font-size: .9rem; }
 .real-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0; }
+.real-dmg { display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin: 10px 0; }
+.real-dmg .field { flex: 0 1 220px; }
 .die-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0; }
 .die-pick .btn { min-width: 48px; justify-content: center; }
 @media (max-width: 600px) {

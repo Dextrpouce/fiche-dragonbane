@@ -392,6 +392,23 @@ export function rollExpr(expr) {
   return { total: Math.max(0, total), detail, max, dice, flat };
 }
 
+// Total entré à la main (vrais dés) : plus petit et plus grand totaux possibles, et les dés à leur meilleure valeur.
+// null si l'expression n'est pas entièrement comprise (dégâts écrits librement) : on ne peut alors rien vérifier.
+export function exprRange(expr) {
+  const parts = String(expr || '').toUpperCase().replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || [];
+  let min = 0; let max = 0; const best = [];
+  for (const p of parts) {
+    const neg = p.startsWith('-');
+    const m = p.replace(/^[+-]/, '').match(/^(?:(\d*)D)?(\d+)$/);
+    if (!m) return null;
+    const die = m[1] !== undefined; const n = die ? +(m[1] || 1) : 1; const f = +m[2];
+    const lo = die ? n : f; const hi = n * f;
+    min += neg ? -hi : lo; max += neg ? -lo : hi;
+    if (die) for (let i = 0; i < n; i++) best.push({ f, v: neg ? 1 : f, neg });
+  }
+  return parts.length ? { min: Math.max(0, min), max: Math.max(0, max), best } : null;
+}
+
 // Jet de D20 sous une valeur, avec avantages (boons) et désavantages (banes) qui s'annulent
 export function rollD20(target, boons = 0, banes = 0) {
   // Un D20, plus un par avantage (ou désavantage) net : on garde le plus petit (ou le plus grand)
